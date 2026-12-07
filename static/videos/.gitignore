@@ -1,0 +1,13 @@
+# Comparisons not used by index.html (removed or commented out); kept locally but not published.
+memory_maze/L0201_ep000001/
+memory_maze/L0401_ep000000/
+memory_maze/L0801_ep000000/
+memory_maze/L1601_ep000006/
+memory_maze/L1601_ep000007/
+
+# Source exports of the slot filling video, too large to serve; the page uses the re-encoded
+# slot_filling_minecraft.mp4 next to them.
+minecraft/slot_filling_minecraft.mov
+minecraft/slot_fill_*.mov
+# Previous slot filling video, superseded by the current slot_filling_minecraft.mp4.
+minecraft/slot_filling_minecraft_old.mp4

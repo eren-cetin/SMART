@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="description"
+    content="SMART: a slot memory addressed by region tokens that gives long-horizon video generation bounded storage with spatially addressed recall.">
+  <meta name="keywords" content="SMART, video generation, long-horizon, memory, world model, diffusion">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMART: Long-horizon Video Generation with Slot Memory Addressed By Region Tokens</title>
+
+  <!-- The PNG is listed first with sizes so browsers that support SVG icons pick the SVG. -->
+  <link rel="icon" href="./static/images/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="./static/images/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./static/images/icon-512.png">
+
+  <!-- Link previews (Slack, X, LinkedIn, ...). Crawlers need absolute URLs. -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://eren-cetin.github.io/SMART/">
+  <meta property="og:title" content="SMART: Long-horizon Video Generation with Slot Memory Addressed By Region Tokens">
+  <meta property="og:description"
+    content="A slot memory addressed by region tokens that gives long-horizon video generation bounded storage with spatially addressed recall.">
+  <meta property="og:image" content="https://eren-cetin.github.io/SMART/static/images/icon-512.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="SMART logo: a 3x3 grid of memory slots.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:image" content="https://eren-cetin.github.io/SMART/static/images/icon-512.png">
+
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro" rel="stylesheet">
+
+  <link rel="stylesheet" href="./static/css/bulma.min.css">
+  <link rel="stylesheet" href="./static/css/fontawesome.all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+  <!-- Bump ?v= when index.css changes, so browsers do not keep a cached copy. -->
+  <link rel="stylesheet" href="./static/css/index.css?v=11">
+
+  <script defer src="./static/js/fontawesome.all.min.js"></script>
+  <script defer src="./static/js/comparison.js"></script>
+  <script defer src="./static/js/bibtex.js"></script>
+</head>
+
+<body>
+
+  <section class="hero">
+    <div class="hero-body">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered">
+          <div class="column has-text-centered">
+            <h1 class="title is-1 publication-title">Long-horizon Video Generation with Slot Memory Addressed By Region
+              Tokens</h1>
+            <div class="is-size-5 publication-authors">
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://eren-cetin.github.io/">Eren Cetin</a><sup>1</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://juliuserbach.github.io/">Julius Erbach</a><sup>1</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://scholar.google.com/citations?user=KXs8FH0AAAAJ&amp;hl=de">Vukasin
+                  Bozic</a><sup>1</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://gohyojun15.github.io/">Hyojun Go</a><sup>1</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://zhaozixiang1228.github.io/">Zixiang Zhao</a><sup>1,<span
+                    class="mail-mark">&#9993;</span></sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://scholar.google.de/citations?user=XwzlnZoAAAAJ&amp;hl=de">Nikolai
+                  Kalischek</a><sup>2</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://federicotombari.github.io/">Federico Tombari</a><sup>2</sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://scholar.google.com/citations?hl=en&amp;user=FZuNgqIAAAAJ">Konrad
+                  Schindler</a><sup>1,<span class="dagger-mark">&dagger;</span></sup>,</span>
+              <span class="author-block"><a target="_blank" rel="noopener noreferrer"
+                  href="https://scholar.google.com/citations?hl=en&amp;user=tFx8AhkAAAAJ">Dominik
+                  Narnhofer</a><sup>1,<span class="dagger-mark">&dagger;</span>,<span
+                    class="mail-mark">&#9993;</span></sup></span>
+            </div>
+
+            <div class="is-size-5 publication-authors">
+              <span class="author-block"><sup>1</sup>ETH Zurich,</span>
+              <span class="author-block"><sup>2</sup>Google</span>
+            </div>
+
+            <div class="is-size-6 publication-authors">
+              <span class="author-block"><sup><span class="dagger-mark">&dagger;</span></sup>Principal
+                investigator,</span>
+              <span class="author-block"><sup><span class="mail-mark">&#9993;</span></sup>Corresponding author</span>
+            </div>
+
+            <div class="column has-text-centered">
+              <div class="publication-links">
+                <!-- <span class="link-block">
+                  <a href="https://arxiv.org/pdf/XXXX.XXXXX"
+                    class="external-link button is-normal is-rounded is-dark is-faint" aria-disabled="true"
+                    tabindex="-1">
+                    <span class="icon">
+                      <i class="fas fa-file-pdf"></i>
+                    </span>
+                    <span>Paper</span>
+                  </a>
+                </span> -->
+                <span class="link-block">
+                  <a href="https://arxiv.org/abs/2610.19257" class="external-link button is-normal is-rounded is-dark">
+                    <span class="icon">
+                      <i class="ai ai-arxiv"></i>
+                    </span>
+                    <span>arXiv</span>
+                  </a>
+                </span>
+                <!-- TODO: point to the code repository once it is public. -->
+                <span class="link-block">
+                  <a href="#" class="external-link button is-normal is-rounded is-dark is-faint" aria-disabled="true"
+                    tabindex="-1">
+                    <span class="icon">
+                      <i class="fab fa-github"></i>
+                    </span>
+                    <span>Code</span>
+                  </a>
+                </span>
+              </div>
+            </div>
+            <h2 class="subtitle has-text-centered" style="margin-top: 2rem;">
+              <span class="method-name">Smart</span> recalls what it has seen when the camera returns,
+              long after the observation, with a constant-size memory.
+            </h2>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hero teaser">
+    <div class="container is-max-desktop">
+      <div class="hero-body">
+        <img src="./static/images/teaser.jpg"
+          alt="Memory Maze and Minecraft rollouts: ground truth, SMART and a baseline over long generated trajectories." />
+        <p class="has-text-justified is-size-6">
+          <i>Top:</i> on <i>Memory Maze</i>, <span class="method-name">Smart</span> and DFoT observe a
+          forward trajectory and generate the return leg, revisiting places seen long before.
+          <i>Bottom:</i> on <i>Minecraft</i>, <span class="method-name">Smart</span> and MilliVid generate
+          a continuation trajectory from 256 context frames written into the memory.
+          <span class="method-name">Smart</span> retains observed content more faithfully than the
+          baselines at constant per-step cost.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container is-max-desktop">
+      <!-- Abstract. -->
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Abstract</h2>
+          <div class="content has-text-justified">
+            <p>
+              Memory for long-horizon video generation must satisfy two competing requirements: it must
+              remain bounded so generation can continue indefinitely, while still recovering what was
+              observed at a place when the camera returns, regardless of how long ago it was seen.
+              Reconstruction-based memories provide spatial recall by caching and reprojecting explicit
+              geometry, but require growing storage and depend on estimated 3D structure. Recurrent
+              memories keep a constant-size state, but retention is governed by temporal recurrence,
+              causing old observations to fade with time.
+            </p>
+            <p>
+              We introduce <span class="method-name">Smart</span>, a <u>s</u>lot <u>m</u>emory
+              <u>a</u>ddressed by <u>r</u>egion <u>t</u>okens, which combines bounded storage with
+              spatially addressed recall. <span class="method-name">Smart</span> stores content in a
+              constant-size slot recurrence whose writes are addressed by the observing camera and whose
+              reads are queried by the rendering camera, without constructing an explicit 3D
+              representation or maintaining a growing cache. Consequently, recall is conditioned on
+              inter-view geometry rather than on recency. Each read additionally provides a confidence
+              estimate that conditions a chunk-causal diffusion transformer, allowing it to selectively
+              trust retrieved content while relying on its generative prior elsewhere.
+            </p>
+            <p>
+              On long trajectories in Memory Maze and Minecraft, <span class="method-name">Smart</span>
+              maintains high-fidelity recall far beyond its training horizon while using constant memory
+              and per-step cost.
+            </p>
+          </div>
+        </div>
+      </div>
+      <!--/ Abstract. -->
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container is-max-desktop">
+      <!-- Method. -->
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Method</h2>
+          <!-- Full width of the text column, so its edges line up with the text above and below. -->
+          <img src="./static/images/detailed_overview.png" class="method-figure"
+            alt="SMART inference overview: a pose-addressed slot memory drafts the target frames with confidence maps for an autoregressive video diffusion model, whose outputs are stored back in memory." />
+          <div class="content has-text-justified">
+            <p>
+              <span class="method-name">Smart</span> has two components. A recurrent slot memory stores
+              content under pose-derived keys and, when queried with a target camera, returns a coarse
+              draft of that view together with a confidence estimate in latent space. A chunk-causal
+              diffusion model sharpens the draft into video, trusting each cell in proportion to the
+              memory's confidence. Generated chunks are written back into the memory, so rollouts of
+              arbitrary length run at a constant memory size.
+            </p>
+          </div>
+        </div>
+      </div>
+      <!--/ Method. -->
+    </div>
+  </section>
+
+  <!-- Video comparisons: markup below, behaviour in static/js/comparison.js.
+     Keep all videos of one block the same length and frame rate; they are played in lockstep. data-context-end on a block is the
+     time in seconds where the ground-truth context ends and generation starts: 256 frames at 8 fps = 32 for
+     Minecraft, and (L + 21) / 8 for a Memory Maze forward walk of L frames plus the 21-frame turn.
+     data-context-rate and data-generation-rate speed up the context and the generated part (4 and 2 on 8 fps
+     clips, i.e. 32 and 16 fps, for both datasets), with the timeline shortened to match. -->
+  <section class="section">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 has-text-centered">Side-by-side comparisons</h2>
+      <!-- <p class="content has-text-centered">The videos of each comparison play in sync. Click any of
+        them, or the button in the corner of the videos, to pause or resume that comparison.</p> -->
+      <h3 class="title is-4">Memory Maze</h3>
+      <div class="content has-text-justified">
+        <p>
+          The agent walks forward, turns around and walks back along the same path.
+          Up to the red line, the ground-truth walk is written into memory.
+          Afterwards, each method generates the way back, so every frame revisits a place seen before.
+          <span class="method-name">Smart</span> keeps the maze's walls and colours even after a 1,601-frame walk, while
+          DFoT paints walls in the wrong colours and Causal (Full) blurs.
+        </p>
+      </div>
+      <!-- <p class="compare-caption">Forward walk of 201 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="27.75" data-context-rate="4" data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/memory_maze/L0201_ep000001/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/memory_maze/L0201_ep000001/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/memory_maze/L0201_ep000001/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/memory_maze/L0201_ep000001/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div> -->
+      <p class="compare-caption">Forward walk of 401 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="52.75" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000001/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000001/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000001/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000001/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <!-- <p class="compare-caption">Forward walk of 401 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="52.75" data-context-rate="4" data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000000/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000000/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000000/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0401_ep000000/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div> -->
+      <p class="compare-caption">Forward walk of 801 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="102.75" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000001/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000001/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000001/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000001/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <!-- <p class="compare-caption">Forward walk of 801 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="102.75" data-context-rate="4" data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000000/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000000/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000000/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L0801_ep000000/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div> -->
+      <!-- <p class="compare-caption">Forward walk of 1,601 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="202.75" data-context-rate="4" data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000007/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000007/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000007/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000007/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div> -->
+      <!-- <p class="compare-caption">Forward walk of 1,601 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="202.75" data-context-rate="4" data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000006/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000006/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000006/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000006/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div> -->
+      <p class="compare-caption">Forward walk of 1,601 frames</p>
+      <div class="compare-block compare-grid-block" data-context-end="202.75" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000004/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000004/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000004/dfot.mp4"></video>
+              <figcaption>DFoT</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/memory_maze/L1601_ep000004/causal.mp4"></video>
+              <figcaption>Causal (Full)</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <h3 class="title is-4">Minecraft</h3>
+      <div class="content has-text-justified">
+        <p>
+          Up to the red line, the ground-truth context is written into memory.
+          From that point on, each method generates the rest of the trajectory from the agent's actions.
+          The agent keeps coming back to places from the context.
+          <span class="method-name">Smart</span> brings back their landmarks (trees, terraced cliffs, a sand path along
+          a river), while MilliVid and FramePack drift into scenery that was never there.
+        </p>
+      </div>
+      <div class="compare-block compare-grid-block" data-context-end="32" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000169/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000169/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000169/millivid.mp4"></video>
+              <figcaption>MilliVid</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000169/framepack.mp4"></video>
+              <figcaption>FramePack</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <div class="compare-block compare-grid-block" data-context-end="32" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000088/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000088/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000088/millivid.mp4"></video>
+              <figcaption>MilliVid</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000088/framepack.mp4"></video>
+              <figcaption>FramePack</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <div class="compare-block compare-grid-block" data-context-end="32" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000144/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000144/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000144/millivid.mp4"></video>
+              <figcaption>MilliVid</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000144/framepack.mp4"></video>
+              <figcaption>FramePack</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <div class="compare-block compare-grid-block" data-context-end="32" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000040/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000040/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000040/millivid.mp4"></video>
+              <figcaption>MilliVid</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000040/framepack.mp4"></video>
+              <figcaption>FramePack</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+      <div class="compare-block compare-grid-block" data-context-end="32" data-context-rate="4"
+        data-generation-rate="2">
+        <div class="compare-stage">
+          <div class="compare-grid">
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000190/gt.mp4"></video>
+              <figcaption>Ground truth</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata" src="./static/videos/minecraft/cc_0000190/ours.mp4"></video>
+              <figcaption><span class="method-name">Smart</span></figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000190/millivid.mp4"></video>
+              <figcaption>MilliVid</figcaption>
+            </figure>
+            <figure>
+              <video muted playsinline preload="metadata"
+                src="./static/videos/minecraft/cc_0000190/framepack.mp4"></video>
+              <figcaption>FramePack</figcaption>
+            </figure>
+          </div>
+          <button class="button is-rounded compare-toggle" type="button" data-action="toggle"
+            aria-label="Pause these videos" title="Pause or play these videos (or click any video)">
+            <span class="icon icon-pause"><i class="fas fa-pause"></i></span>
+            <span class="icon icon-play"><i class="fas fa-play"></i></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Model inspection: text from the paper's slot memory addressing paragraph and the pose-addressing figure caption. -->
+  <section class="section">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Inside the slot memory</h2>
+          <img src="./static/images/model_inspection.png" class="method-figure"
+            alt="Six panels on a 401-frame Memory Maze episode: frame distances, slot sharing probabilities, the trajectory, read mass per slot, and read attribution for a localizing and a global head." />
+          <div class="content has-text-justified">
+            <p class="is-size-7">
+              <b>Write.</b> (a) Euclidean distance between the positions of two forward frames and
+              (b) the probability that their region tokens land in the same slot. (c) The episode's
+              trajectory from its start to its end position.
+              <b>Read.</b> (d) Mean read mass per slot against the distance from the query to the content
+              the slot holds, where that content's position is the decayed average of everything written
+              to the slot. (e, f) Attribution of each reverse read to the forward frames in memory; the
+              white trace marks the pose-nearest forward frame.
+            </p>
+            <p>
+              <span class="method-name">Smart</span> addresses its slot memory with region tokens, which
+              decouples forgetting from elapsed time: a region is written into the slot selected by its
+              camera pose, so a slot only decays when it is written again, when the camera returns to its
+              place. On 401-frame Memory Maze episodes, where the forward leg is written and the reverse
+              leg is read back from the state, frames that are close in position (a) are likely to land in
+              the same slot (b). Reading is a softmax attention over the camera pose encodings, which
+              yields a convex combination of write tokens, so every read is attributable to the frames it
+              came from. Slots holding the query's place draw 1.7&times; the uniform read mass (d). Not all
+              heads behave alike: some localize, retrieving the frames nearest the query (e), while others
+              keep a global attention pattern (f).
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slot filling: the memory's slots filling up over one Minecraft rollout (DaVinci Resolve export,
+       re-encoded to H.264 MP4 for the web). -->
+  <section class="section" id="SlotFilling">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 has-text-centered">Watching the memory fill</h2>
+      <!-- A blurred black shadow on this wrapper continues the video's black edges and fades them into the
+           page. It sits on a div, not on the video, because Chrome can draw video on its own hardware
+           layer and skip effects on the video element itself. -->
+      <div class="slot-filling-glow">
+        <video class="slot-filling-video" controls muted loop playsinline preload="metadata"
+          poster="./static/images/slot_filling_poster.jpg" src="./static/videos/minecraft/slot_filling_minecraft.mp4"
+          aria-label="A Minecraft rollout next to SMART's memory slots filling up as the context is recorded and the rollout is generated."></video>
+      </div>
+      <div class="columns is-centered">
+        <div class="column is-four-fifths">
+          <div class="content has-text-justified">
+            <p>
+              A Minecraft rollout on the left, and <span class="method-name">Smart</span>'s memory on the right:
+              every square is one slot, grouped by layer (L0&ndash;L7, columns) and head (h0&ndash;h5, rows), with
+              16 slots per head. While the context is recorded, each frame's region tokens are routed to slots,
+              which fill up as the camera sees new places; slots written by the current frame light up in orange.
+              Once generation starts, the generated frames are written back into memory. The counter under the
+              rollout tracks how many of the 768 slots have been written so far.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- <section class="section" id="Limitations">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Limitations</h2>
+          <div class="content has-text-justified">
+            <p>WE CAN REMOVE THIS PART.</p>
+            <p>
+              <b>Exposure bias.</b> Over long rollouts the generated video gradually degrades, because the
+              generator conditions on its own imperfect frames rather than on ground truth. Countering this
+              exposure bias was out of scope for this project, which focuses on what the model remembers rather
+              than on how the generator holds up over time.
+            </p>
+            <p>
+              <b>Memory poisoning.</b> Generated frames are written back into the memory, so a slightly wrong
+              generation updates the memory incorrectly. Later reads inherit the error, and the frames generated
+              from them deviate further from the ground truth. In more dynamic settings this behaviour may even be
+              desirable, since the memory should then follow changes in the world rather than preserve what was
+              first observed.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section> -->
+
+  <section class="section" id="BibTeX">
+    <div class="container is-max-desktop content">
+      <h2 class="title">BibTeX</h2>
+      <div class="bibtex-block">
+        <button class="button is-small copy-button" type="button" aria-label="Copy BibTeX to clipboard">
+          <span class="icon"><i class="far fa-copy"></i></span><span class="copy-button-text">Copy</span>
+        </button>
+        <pre><code>@article{cetin2026smart,
+  author  = {Cetin, Eren and Erbach, Julius and Bozic, Vukasin and Go, Hyojun and Zhao, Zixiang and Kalischek, Nikolai and Tombari, Federico and Schindler, Konrad and Narnhofer, Dominik},
+  title   = {Long-horizon Video Generation with Slot Memory Addressed By Region Tokens},
+  journal = {arXiv preprint arXiv:2610.19257},
+  year    = {2026},
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="Acknowledgements">
+    <div class="container is-max-desktop content">
+      <h2 class="title">Acknowledgements</h2>
+      <p>
+        Special thanks to the authors of <a href="https://davidcharatan.com/millivid">MilliVid</a> for their
+        generous contribution: their Minecraft dataset generation pipeline, and their highly descriptive
+        checkpoints for causal rollout generation, FramePack and MilliVid, made our Minecraft experiments and
+        comparisons possible.
+      </p>
+      <p>
+        We also thank the authors of <a href="https://www.boyuan.space/history-guidance/">DFoT</a>
+        and <a href="https://research.nvidia.com/labs/sil/projects/lyra2/">Lyra 2.0</a> for their open-source
+        contributions: our Memory Maze baselines, DFoT and GeoCache, are trained from their official codebases.
+      </p>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="columns is-centered">
+        <div class="column is-8">
+          <div class="content has-text-centered">
+            <p>
+              This website is licensed under a <a rel="license"
+                href="https://creativecommons.org/licenses/by-sa/4.0/">Creative Commons
+                Attribution-ShareAlike 4.0 International License</a>.
+            </p>
+            <p>
+              Website template adapted from the <a href="https://nerfies.github.io">Nerfies</a> project
+              page (<a href="https://github.com/nerfies/nerfies.github.io">source code</a>),
+              also licensed under CC BY-SA 4.0.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+</body>
+
+</html>
