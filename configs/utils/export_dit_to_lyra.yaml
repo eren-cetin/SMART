@@ -1,0 +1,37 @@
+# Convert a pretrained bidirectional DiTBidir checkpoint into a Lyra 2.0 Lyra2WanModel init file
+# (src/utils/export_dit_to_lyra.py).
+#
+#   python -m src.utils.export_dit_to_lyra dit=checkpoints/maze/dit_pretrain.pt out=outputs/baselines/geocache/converted.pth
+#
+# The verification pass needs a GPU (Lyra2WanModel pulls transformer_engine / flash-attn). skip_verify=true
+# writes the file unchecked, but Lyra's non_strict_load_model drops mismatched keys without an error.
+
+hydra:
+  run:
+    dir: outputs/.hydra_runs/export_dit_to_lyra   # config snapshot + log; the .pth goes to `out`
+  job:
+    chdir: false           # keep cwd at the repo root so ${oc.env:PWD} / relative paths resolve
+
+dit: ???                   # pretraining checkpoint (required); prefer the EMA weights, checkpoints/latest.ema.pt
+out: ???                   # destination file (required); it must end in .pth
+
+skip_verify: false         # skip the Lyra2WanModel key/shape check (see the header warning)
+zero_conditioning: true    # zero cam_encoder/buffer_encoder instead of Lyra's trunc_normal init
+
+# Lyra net size block. Everything else (patch_size, text_len, the plucker/correspondence flags Lyra
+# force-sets) is structural and lives in LYRA_MAZE_NET_KWARGS in the script.
+# Must match configs/model/dit/memory_dit.yaml and the Lyra experiment
+# (src/external/lyra/lyra_2/_src/configs/experiment_maze_from_bidir.py); the script asserts it against the
+# checkpoint.
+net:
+  num_layers: 14
+  dim: 1024
+  ffn_dim: 6400            # must track memory_dit.yaml
+  num_heads: 8             # not derivable from the state dict (q proj is dim x dim)
+  in_dim: 36               # [ latent(16) | mask(4) | cond(16) ]
+  out_dim: 16              # latent_ch
+
+  # 256 per spatial slot of the target experiment's framepack_type: 768 for 3 slots, 2304 for 9. A mismatch
+  # gives buffer_encoder.0 the wrong shape and Lyra's loader drops it silently. Override per export:
+  # net.buffer_in_dim=2304.
+  buffer_in_dim: 768

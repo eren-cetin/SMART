@@ -1,0 +1,8 @@
+# Shared wandb logger keys (Hydra group `logger`); the per-trainer members (memory, diffusion, vae)
+# compose this and set project / watch_interval / save_steps.
+method: wandb
+name: null
+tags: []
+mode: online
+log_interval: 20
+num_checkpoints_to_keep: 5

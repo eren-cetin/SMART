@@ -1,0 +1,47 @@
+# @package _global_
+# MilliVid-autoencoder encoding of the LoopCraft shards into latent WebDataset shards: data_prep/encode_maze
+# with the model/vae member swapped (src/model/vae/registry.py).
+#
+# Frames go in at the native 256 (no resize) and come out as (601, 32, 16, 16) fp16 per 601-frame window: no
+# temporal fold (frame_stride 1 in the vae member, latent j = pixel frame j), 32 channels, 9.4 MiB per window.
+# The reader (data.dataset_minecraft.StreamingEncodedMinecraftDataset) takes T and C from the file;
+# metadata.json carries temporal_stride: 1.
+#
+# Run:   NUM_GPUS=8 bash scripts/data/encode_loopcraft.sh
+# Smoke: bash scripts/data/encode_loopcraft.sh max_scenes=8
+
+defaults:
+  - /data: loopcraft_pixel_256
+  - /model/vae@_global_: millivid_loopcraft256
+  - _self_
+
+# ---- Encoding window ------------------------------------------------------- #
+# Episodes are 1024 frames. One 601-frame window per episode (frames 0-600; the last 423 are not encoded).
+# MilliVid has no (T - 1) % 4 constraint, so any length works here.
+data:
+  num_views: 601
+
+start_stride: 601
+
+# ---- Camera rows ----------------------------------------------------------- #
+write_cameras: false    # c2w is rebuilt from agent_pos/agent_dir on read
+
+# ---- Output ---------------------------------------------------------------- #
+# Shards land in <output_dir>/601x256x256/<stage>-scenes; metadata.json's vae_kind records which VAE wrote
+# them. Encoding into a populated directory appends to it (see data_prep/encode_maze).
+output_dir: ${oc.env:PWD}/data/loopcraft/encoded-millivid
+stage: train
+scenes_per_shard: 600
+
+# ---- Batching -------------------------------------------------------------- #
+batch_size: 1                 # one 601x256x256 window is 473 MB of fp32 pixels
+num_dataloader_workers: 4
+
+# ---- Misc ------------------------------------------------------------------ #
+timezone: Europe/Zurich
+seed: 42
+max_scenes: null              # cap total windows across ranks (e.g. 8 for a smoke test); null = all
+
+hydra:
+  run:
+    dir: outputs/${hydra.job.name}/${now:%Y%m%d}/${now:%H%M%S}

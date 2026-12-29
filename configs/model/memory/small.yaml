@@ -1,0 +1,98 @@
+# @package model
+# SlotMemory architecture (Hydra group `model/memory`), small size: base.yaml at a smaller scale. Composed by
+# the maze memory configs (configs/maze/memory*.yaml) at model.*.
+#
+# Every key mirrors configs/model/memory/base.yaml, where each one is described. The keys that differ are
+# all scale and are marked "(base: N)".
+latent_ch: 16          # Wan-VAE latent channels
+latent_h: 8            # latent grid height
+latent_w: 8            # latent grid width
+patch_size: [1, 1, 1]  # patch_t must be 1; [1,1,1] on the 8x8 latent grid -> ppf=64
+
+# ---- Memory block stack (gated slot attention, GSA) ----
+dim: 512               # model hidden width (base: 768)
+ssm_num_heads: 8       # memory heads (base: 6); the maze memory configs set 6
+pool_num_heads: 4            # pooler / detokenizer attention heads (base: 6)
+ssm_head_dim: 128            # per-slot key/value dim; 64 or 128 (flash-linear-attention GSA kernel)
+num_layers: 8                # number of SlotLayer blocks (base: 12)
+num_slots: 64                # memory slots per head (M)
+topk: 1                      # slots written per (token, head); 1 whatever num_slots is
+router_hidden: null          # router MLP hidden width; null = single Linear
+router_type: lin             # lin = learned top-1 router | grid = fixed pose-grid hash of the camera
+grid_cell_size: 1.0          # grid: cell edge in world units
+grid_yaw_bins: 4             # grid: heading bins over the full turn; 1 = position only
+grid_multires: true          # grid: odd units use 2x cell_size
+grid_token_hash: false       # grid: also hash the within-frame token index
+grid_hash: xor              # grid: xor | tile
+
+read_scale_mult: 6.0         # read softmax temperature multiplier on head_dim**-0.5
+read_cosine: false           # scaled-cosine read
+read_cosine_scale: null      # fixed cosine temperature; null -> sqrt(head_dim)
+read_learnable_temp: true    # learned per-head read log-temperature, init at read_scale_mult
+
+gta_value_warp: true         # GTA value warp
+gta_qk_warp: false           # GTA score warp
+gta_se3_dim: 64              # SE(3)-warped leading channels; <= head_dim, % 4 == 0
+gta_trans_coeff_init: 0.01   # learnable translation-column scale init
+
+decay_type: Mamba2           # bounded per-head log-decay | GLA
+gate_logit_normalizer: 8.0   # GLA-only
+add_gumbel_noise: false      # router top-k Gumbel noise (train-only)
+router_score: sigmoid        # sigmoid | softmax
+router_topk_on_logits: true  # rank the router top-k by raw fp32 logits, not bf16 sigmoid scores
+router_weight_norm: false    # keep the raw sigmoid top-k weights as independent write amplitudes
+router_score_fp32: true      # fp32 router scoring keeps the top-k weight's derivative alive; cold start only
+plucker_encoder_pose_bypass: false # Linear(frame-mean raw ray) added onto the encoder address
+plucker_encoder_input: plucker  # address encoder input: plucker | origin_dir | footprint
+plucker_origin_bands: 8         # origin_dir: NeRF position L for the normalized origin
+plucker_dir_bands: 4            # origin_dir: NeRF direction L for the unit ray direction
+plucker_origin_scale: 16.0      # origin_dir: origin divisor into ~[-1,1]
+plucker_temporal_kt: fold       # temporal kernel of the encoder's causal convs
+plucker_encoder_temporal_fold: true  # false = one camera per address, no 4x fold
+plucker_lift_fp32: false        # fp32 encoder Fourier lift
+v_silu: false                # SiLU on the content value path
+decouple_write_gate: false   # write gate decoupled from the decay
+warped_const_seed: true      # prediction-stream seed = learned constant warped into the target camera frame
+seed_per_region: true        # one learned seed per pooled region instead of one shared constant
+
+plucker_value: false         # plucker rays into the content/value stream
+hier_write: false            # hierarchical write stream
+query_cond: false            # hidden-conditioned read queries
+content_key_dim: 64          # block-structured content keys; 0 = pose-only keys
+ray_addr: false              # per-region ray addresses
+read_pose_attn: true         # within-frame cross-attention over the read tokens
+read_pose_prope: true        # PRoPE-warp the cross-attention keys by a recovered per-token camera
+factored_slots: false        # per-patch slot blocks
+decay_floor: -8.0            # log-decay clamp floor
+qk_proj: untied              # per-(layer, head) read metric: none | tied | untied | full_untied
+norm_affine_fp32: true       # keep RMSNorm gains in fp32 (bf16 would freeze them); cold start only
+plucker_norm_moments: false  # normalize ray origins before the moment cross product. Cold start only
+read_act_center: false       # mean-center the SiLU'd read q/k. Cold start only
+
+pool_K: 8                    # pooled write tokens per frame
+pool_depth: 1                # FramePooler cross-attention depth (base: 2)
+detok_depth: 1               # FrameDetokenizer depth (base: 2)
+detok_pose_cond: false       # zero-init target-address conditioning on the detokenizer's patch queries
+pool_flextok: false          # Perceiver-style cross-attention pooler (true = FlexTok)
+pool_causal_sa: true         # causal self-attention over the pooled tokens
+pool_sa_post: true           # pooler self-attention after the cross-attention
+pool_token_dropout: false    # nested-prefix dropout on the pooled write tokens
+pool_rope: true              # 2D spatial RoPE on the pooler's patch keys
+temporal_rope: false         # 1D temporal RoPE on the read q/k
+temporal_rope_dim: 0         # leading q/k channels rotated by temporal RoPE
+use_pos_t: false             # additive temporal tag on the content stream
+plucker_hidden: 128          # address-embedder MLP hidden width
+spatial_code_dim: 32         # learned per-patch spatial code
+pose_fourier_bands: 6        # NeRF Fourier lift bands of the plucker rays
+
+plucker_encoder: true        # causal 3D conv PluckerEncoder addressing
+plucker_encoder_dim: 48      # PluckerEncoder base width (base: 64)
+plucker_encoder_res_blocks: 1 # residual blocks per spatial stage
+plucker_encoder_in_res: 64   # resolution the plucker rays are cast at
+plucker_encoder_fourier_bands: null # null -> reuse pose_fourier_bands
+
+pose_decoder: true           # per-head linear pose read-out on the address; needed by train.lambda_addr_*
+conf_head: true              # per-pixel confidence head (DUSt3R-style)
+ffn_dim: 1536                # GatedMLP (SwiGLU) intermediate width (base: 2048)
+norm_eps: 1.0e-6             # RMSNorm epsilon
+frames_per_chunk: 1          # read by the trainer

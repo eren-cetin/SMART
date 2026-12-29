@@ -1,0 +1,61 @@
+# @package _global_
+# Wan-VAE finetune on raw 0-1 RGB Memory-Maze frames (src/training/train_vae.py).
+# Wan-VAE's curriculum bottoms out at 128x128; maze frames are 64x64, so both halves are refit.
+#
+#   bash scripts/maze/train_vae.sh
+defaults:
+  - /data: maze_pixel_clean
+  - /logger: vae
+  - /model/vae@model: pretrained  # the starting weights; model/vae@model=finetuned_maze64_clean continues a finetune
+  - _self_
+
+seed: 42
+
+checkpoint_paths:
+  resume: null                 # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+hydra:
+  run:
+    dir: outputs/maze/vae/${now:%Y%m%d}/${now:%H%M%S}
+
+data:
+  num_views: 45          # must be >= max(train.frame_buckets) and >= evaluate.num_frames
+
+model:
+  z_dim: 16
+  # true redefines the latent space: every encoded shard needs regenerating, and no memory or DiT
+  # checkpoint trained on the old latents remains valid. false = decoder-only finetune, latents unchanged.
+  train_encoder: true
+  train_decoder: true
+
+train:
+  # A 24 GB GPU is limited by frames: batch * T ~ 130 at every clip length T.
+  batch_size: 3
+  max_steps: 50000
+  stop_steps: null
+  lr: 1.0e-5              # finetune, not from scratch
+  lr_min: 1.0e-6
+  lr_warmup_steps: 200
+  weight_decay: 0.0       # no decay on a pretrained autoencoder; recon is the only objective
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  resume_ramp_steps: 1000
+  # Must stay false: the Wan-VAE mutates feat_idx in place, so a checkpointed recompute desyncs it
+  # (Wan2.1 issue #430).
+  gradient_checkpointing: false
+  amp_dtype: bf16         # null = fp32 everywhere; "bf16" / "fp16" enable autocast on the convs
+
+  frame_buckets: [45]
+
+  # Wan2.1 three-term objective.
+  lambda_l1: 3.0
+  lambda_lpips: 3.0
+  lambda_kl: 3.0e-6       # pairs with a KL summed over channel/space, averaged over batch+time
+  lpips_net: vgg          # vgg (standard for VAE training) | alex (faster)
+  # No adversarial term: Wan only adds the GAN loss at 720p.
+
+evaluate:
+  every_steps: 5000
+  at_start: true          # eval once before the first step: the pretrained baseline
+  viz_every_N_evals: 1
+  num_frames: 45          # fixed clip length for eval, so metrics are comparable across steps

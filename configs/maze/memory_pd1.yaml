@@ -1,0 +1,105 @@
+# @package _global_
+# The maze slot memory without fusion queries: a copy of maze/memory_fus45 with train.p_fusion 0.0.
+# Comments on the keys are in maze/memory. checkpoints/maze/memory_pd1.pt comes from maze/memory_fus45.
+#
+#   CONFIG=maze/memory_pd1 bash scripts/maze/train_memory.sh
+#
+# Query bands: future .10 / current .02 / control .01 / past recall .87.
+defaults:
+  - /data: maze_latent_clean
+  - /model/memory: small  # `@package model` header inside -> lands at model.*
+  - /evaluate: memory_training
+  - /logger: memory
+  - /model/vae@evaluate: finetuned_maze64_clean  # evaluate.vae_path; the VAE that encoded the data group's shards
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/maze/memory_pd1/${now:%Y%m%d}/${now:%H%M%S}  # Hydra run dir (log + checkpoints land here)
+
+seed: 42
+
+checkpoint_paths:
+  resume: null  # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+model:
+  dim: 576
+  ssm_num_heads: 6
+  pool_num_heads: 6
+  ssm_head_dim: 64
+  num_slots: 16  # slots per head; topk stays 1 whatever the slot count (see model/memory/base.yaml)
+  gta_trans_coeff_init: 1.0
+  plucker_encoder_input: footprint  # [o x d, d | (o + lambda d)/scale ...]; raw, no lift
+  plucker_origin_scale: 1.0
+  plucker_lift_fp32: true
+  content_key_dim: 0  # pose-only addressing: the pose block takes the full ssm_head_dim
+  # tiles + footprint address
+  pool_K: 16
+  detok_depth: 2
+  plucker_encoder_dim: 64
+  plucker_encoder_fourier_bands: 0
+  pool_tiles: [4, 4]  # 4 x 4 tiles of the 8 x 8 latent grid (2 x 2 cells each)
+  plucker_footprint_depths: [1.0, 2.0, 4.0, 8.0]  # maze units
+  plucker_footprint_bands: 0
+  # camera units
+  cam_trans_scale: 16.0  # c2w translation / 16 at the model boundary
+
+evaluate:
+  heldout_frac: 0.25
+  heldout_block: 4  # the held-out probe reserves the same run length as training
+  heldout_seed: 0
+  heldout_queries: 2
+
+train:
+  batch_size: 6
+  max_steps: 100000
+  # Early-stop bound (<= max_steps); null = train to max_steps. The LR schedule still targets max_steps.
+  stop_steps: null
+  lr: 0.0005
+  lr_min: 1.0e-06
+  lr_warmup_steps: 200
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  gradient_checkpointing: true
+  resume_ramp_steps: 1000  # on resume, cosine-ramp LR from saved value onto base schedule; 0 disables
+  cam_fp32: true  # keep c2w/K fp32 into the model; cold start only
+  # Per-frame query regimes; the remaining 1 - p_future - p_current - p_fusion - p_control is past recall.
+  p_future: 0.1  # a future frame that revisits a seen pose (falls back to past recall if none)
+  p_current: 0.02  # the current frame t (read its own write back)
+  revisit_pos_eps: 0.4  # revisit gate: max position distance to a past pose
+  revisit_head_cos: 0.9  # revisit gate: min heading cosine to that pose
+  p_fusion: 0.0  # no fusion queries (0.45 in maze/memory_fus45)
+  p_control: 0.01  # a novel future view with no covering frame; measured only, not in the loss
+  fusion_warmup_steps: 0  # linear ramp of p_fusion over this many steps; 0 = full share from step 1
+  fusion_cov_k: 1  # min covering seen frames for a fusion target
+  fusion_probe_depths: [0.5, 1.0, 2.0, 2.5, 3.0]  # optical-axis depths (world units) probed for co-visibility
+  fusion_cov_depth_max: 2.0  # max distance from an observing camera for a frustum hit to count
+  fusion_head_cos: 0.3  # min heading cosine between a covering frame and the target; -1.0 = off
+  fusion_probe_level: false  # de-pitch the probe axis by data.camera_pitch_deg; cold start only
+  # DUSt3R ConfLoss (needs model.conf_head): err * conf - alpha * log(conf) per pixel. Alpha is scaled to
+  # the maze recall error.
+  conf_alpha: 0.2
+  lambda_writefree: 1.0  # read-only second pass over the full memory (the DiT's draft regime); 0 = off
+  lambda_read_entropy: 0  # read-entropy hinge toward pose-selective reads; needs lambda_writefree > 0
+  read_entropy_target_nats: 3.0  # hinge threshold on the per-layer read entropy (nats)
+  read_entropy_noise: 0  # std of logit noise in the read-entropy proxy; 0 = off
+  # ---- address-geometry auxiliary loss (needs model.pose_decoder) ----
+  # Shapes the write addresses (read keys and router input). All 0 = off. Do not switch a weight between 0
+  # and nonzero when resuming (DDP static_graph).
+  lambda_addr_pose: 1.0  # camera-pose reconstruction from the address; use with the var / cov terms
+  lambda_addr_var: 0.1  # VICReg variance hinge: pushes each address dimension toward unit std
+  lambda_addr_cov: 0.001  # VICReg off-diagonal covariance: raises the address rank
+  lambda_addr_tokdec: 0.0  # decorrelate a frame's pool_K address tokens
+  lambda_addr_smooth: 0.0  # pull pose-matched frames' addresses together (revisit gate above)
+  # address terms
+  addr_pose_target: tile_rays
+  heldout_frac: 0.25
+  heldout_block: 4  # runs of 4 hidden latent frames (16 pixel frames), gap >= 1 written frame between runs
+  heldout_gap: 1
+  p_heldout: 0.0
+  heldout_queries: 2
+  heldout_wf_weight: 1.0
+  heldout_plain_mse: true
+  conf_err_floor: 0.05
+  param_dtype: fp32

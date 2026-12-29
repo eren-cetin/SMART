@@ -1,0 +1,44 @@
+# @package _global_
+# Reconstruction eval of a finetuned Wan-VAE against the stock one (src/inference/eval_vae.py).
+#
+# Names the run + checkpoint like eval/memory.yaml; outputs land under
+# `${run_dir}/eval/step_NNNNNN/reconstruction/scene_KKK`.
+#
+# Usage:
+#   bash scripts/maze/eval_vae.sh
+#   python -m src.inference.eval_vae checkpoint=step_0010000.pt num_eval=4 baseline.vae_path=null
+
+defaults:
+  - /data: maze_pixel_clean
+  - /model/vae@baseline: pretrained  # the reference; baseline.vae_path=null scores the finetuned VAE alone
+  - /metrics: full_eval              # what to measure; metrics=reference skips the FID/FVD backbones
+  - _self_
+
+hydra:
+  run:
+    dir: ${run_dir}/eval   # logs + Hydra config snapshot land in the run's eval/ folder
+  job:
+    chdir: false           # keep cwd at the repo root so data paths / ${oc.env:PWD} resolve
+
+run_dir: outputs/maze/vae   # VAE finetune run dir
+checkpoint: latest.pt                # checkpoint file under ${run_dir}/checkpoints/
+
+data:
+  # Must be >= num_frames. 801 = 4*200+1 so Wan's 4x temporal fold consumes the clip exactly;
+  # raw episodes are ~1001 frames, so the loader can serve it.
+  num_views: 801
+
+# Score the constructed reversal clips instead of the eval split. Raw episodes are 1001 frames, so longer
+# clips (forward + turn + backward of the 1601 set) exist only there: this checks the VAE at the clip length
+# the retrieval evals feed it.
+#   reversal_root=$PWD/data/maze/eval/1601x64x64 num_frames=3221
+reversal_root: null
+
+num_eval: 8              # held-out eval scenes
+num_frames: 801          # frames scored per scene; keep 4k+1
+lpips_net: vgg           # vgg (standard) | alex (faster); the suite's metrics.reference.lpips_net wins
+
+save_videos: true        # gt / recon / recon_baseline / diff5x mp4s per scene
+fps: 8                   # 801 frames at 8 fps = a ~100 s clip; raise to shorten
+seed: 42
+device: cuda

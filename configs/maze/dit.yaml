@@ -1,0 +1,95 @@
+# @package _global_
+# The paper's maze DiT: the memory-conditioned autoregressive image-to-video DiT (arch memory_dit, built
+# by build_memory_dit, trained by src/training/train_dit_maze.py) on the clean Memory Maze, reading the draft of
+# the frozen slot memory trained with maze/memory_fus45 (checkpoint `memory_pd1.pt`). It is warm-started from
+# the bidirectional pretraining of maze/dit_pretrain with the memory grafted in
+# (src/utils/graft_dit_into_full.py).
+#
+#   bash scripts/maze/train_dit.sh
+#
+# The memory's architecture and its confidence-loss constants are read from the config stored with
+# model.memory_ckpt (resolve_memory_cfg and resolve_conf_calibration in src/model/memory/frozen.py), so that
+# config must stay beside the checkpoint.
+defaults:
+  - /data: maze_latent_clean
+  - /model/dit: memory_dit   # the backbone group of maze/dit_pretrain, so the graft cannot shape-mismatch
+  - /model/memory@model.ssm: base
+  - /evaluate: diffusion_training
+  - /logger: diffusion
+  - /model/vae@evaluate: finetuned_maze64_clean  # evaluate.vae_path; the VAE that encoded the data group's shards
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/maze/dit/${now:%Y%m%d}/${now:%H%M%S}
+
+seed: 42
+
+checkpoint_paths:
+  resume: null  # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+model:
+  # Block-causal clean stream (see model/dit/memory_dit); needs the KV-cache rollout. `self` = each clean
+  # token attends only itself.
+  clean_stream: block_causal
+  memory_ckpt: ${oc.env:PWD}/checkpoints/maze/memory_pd1.pt
+  conf_cond:
+    conf_alpha: null
+    # No per-cell corruption: per-cell noise is detectable from the draft itself, so it teaches the label
+    # little. p_stream (the trained null draft that the ablation and CFG branches need) and p_frame +
+    # frame_shuffle (wrong but plausible content that only the label reveals) stay on.
+    p_cell: 0.0
+  arch: memory_dit  # -> build_memory_dit (src/model/dit/__init__.py)
+  # Context cond channels carry the frame's own latent, not the memory draft: the exact latent of a context
+  # frame is known, and a draft there would enter the KV cache labelled as fully trusted.
+  ctx_cond_draft: false
+
+logger:
+  project: smart
+
+train:
+  batch_size: 6
+  max_steps: 100000
+  # Finetune schedule: 5x lower peak LR and 5x longer warmup than the pretraining, since a generation query
+  # attends far fewer keys here.
+  lr: 0.0001
+  lr_min: 1.0e-06
+  lr_warmup_steps: 2000
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  gradient_checkpointing: true
+  # fp32 master params and Adam moments under the bf16 autocast (see train_dit_maze.py): in bf16 the q/k-norm
+  # gains cannot move, because an Adam step is below their ULP. no_wd_norms_biases: RMSNorm gains, modulation
+  # and biases are excluded from weight decay.
+  param_dtype: fp32
+  no_wd_norms_biases: true
+  # Memory-noise augmentation: noise a per-frame subset of the memory's write stream on p_clip of the clips
+  # (frame 0 excluded, level ~ U(0, t_max]), so the frozen confidence head sees degraded memory at train
+  # time. Off in the paper model.
+  mem_noise:
+    enabled: false
+    p_clip: 0.5
+    p_frame: 0.5
+    t_max: 0.3
+  ema:
+    enabled: true
+    decay: 0.9995
+    update_every: 1
+    update_after_step: ${train.lr_warmup_steps}
+  resume_ramp_steps: 1000
+  t_sampling:
+    sampling_method: logit_normal
+    logit_mean: 0.0
+    logit_std: 1.0
+    wan_shift: 1.0
+    eps: 0.001
+    chunk_mixture:
+      enabled: false
+      same_t: 0.1
+      incremental: 0.4
+      last_chunk_anchor: 0.4
+      teacher_forcing_clean: 0.1
+  # ---- frozen vs jointly finetuned memory ----
+  freeze_memory: true  # true = memory frozen (no-grad draft, not in the optimizer)
+  ssm_lr_mult: 0.1  # freeze_memory false only: LR multiplier of the memory's optimizer group

@@ -1,0 +1,15 @@
+# Distribution metrics only (Hydra group `metrics`). For free rollouts: past the first chunk an AR rollout
+# without memory invents a different plausible maze, so frame-aligned metrics score hallucination.
+reference:
+  enable: false
+
+latent:
+  enable: false
+
+distribution:
+  enable: true
+  fid: true
+  fvd: true
+  clip_len: 16
+  clip_stride: null
+  batch_clips: 16

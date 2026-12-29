@@ -1,0 +1,35 @@
+# LoopCraft at its native 256x256 decode (Hydra group `data`): the grid the MilliVid autoencoder was trained
+# on, so the loader's bilinear resize is skipped. Ground-truth poses, fov 130, camera pitch 0.
+# The LoopCraft test sets (loopcraft_pixel_256_test*) are variants of this file.
+dataset: minecraft  # picker key (src/data/__init__.py build_world_dataloaders); default "maze"
+
+mode: pixel  # RGB frames
+
+roots: ['${oc.env:PWD}/data/loopcraft/train']  # raw shard-*.tar dirs (mp4-verbatim episodes)
+
+eval_roots: ['${oc.env:PWD}/data/loopcraft/train']  # this file names no held-out split
+
+num_views: 45  # frames per clip; the encode config overrides this
+
+height: 256  # the native decode size
+
+width: 256
+
+eye_height: 1.62  # Minecraft player eye height (blocks); cancels under frame-0 c2w normalization
+
+# MineRL ships options.txt `fov:1.5`, expanded as value*40+70 -> 130.
+fov_vertical_deg: 130.0
+
+shuffle_shards: true
+
+resampled: true  # infinite per-worker resampled train stream (no set_epoch)
+
+shuffle_buffer: 100
+
+num_eval: 4  # held-out eval scenes drained into memory
+
+num_workers: 4  # dataloader workers; persistent_workers only when >0
+
+name: minecraft_streaming  # dataset name recorded in the encoded shards' metadata
+
+camera_pitch_deg: 0.0  # LoopCraft's pitch column is identically zero

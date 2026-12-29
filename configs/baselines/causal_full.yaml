@@ -1,0 +1,95 @@
+# @package _global_
+# The "Causal (Full)" baseline of the paper: a causal DiT with a block-causal clean stream on the clean
+# Memory Maze, attention over the full clean history, no memory (trained by src/training/train_dit_causal.py).
+#
+#   bash scripts/maze/baselines/causal_full_train.sh
+#
+# baselines/causal_100f is a copy of this file with two keys changed (model.window_w 25,
+# evaluate.use_kv_cache false).
+#
+# The recipe, beyond the shared memory_dit backbone group:
+#   * warm start from the EMA weights of the bidirectional pretraining (maze/dit_pretrain, PRoPE blocks);
+#   * train.param_dtype fp32: with bf16 params and Adam moments the q/k-norm gains cannot move;
+#   * train.no_wd_norms_biases: norms, modulation and biases are excluded from weight decay;
+#   * train.cam_fp32: camera poses reach the model in fp32 instead of bf16-rounded;
+#   * train.revisit_weight 8.0: upweights frames that revisit an earlier pose, the only ones where retrieval
+#     is rewarded;
+#   * model.ctx_noise off: it corrupts the clean history frames the model has to learn to read.
+defaults:
+  - /data: maze_latent_clean
+  - /model/dit: memory_dit  # `@package model` header inside -> DiT backbone at model.*
+  - /evaluate: diffusion_training
+  - /logger: diffusion
+  - /model/vae@evaluate: finetuned_maze64_clean  # evaluate.vae_path; the VAE that encoded the data group's shards
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/baselines/causal_full
+
+seed: 42
+
+checkpoint_paths:
+  resume: null  # Hydra run dir / .pt path / stem to resume from; null = cold start
+  # Warm start: EMA weights of the bidirectional pretraining; loads strictly. The launcher sets this path.
+  init_from: ${oc.env:PWD}/checkpoints/maze/dit_pretrain.pt
+
+model:
+  # PRoPE camera width: 40 for the causal baselines (20 in the memory_dit group).
+  rerope_last_k_temporal: 40
+  # Clean context in latent frames. null = unbounded, the full clean history that defines this baseline; the
+  # shared memory_dit group's `window_w: 6` must not apply.
+  window_w: null
+  ctx_noise:
+    enabled: false
+  arch: causal  # recorded in the run config so the eval tasks build a DiTCausal
+
+evaluate:
+  # Cache each clean frame's K/V once when committed (O(T) instead of O(T^2)); exact for the full history.
+  use_kv_cache: true
+
+logger:
+  name: causal_full
+  # 25 x 500-step snapshots: a 12.5k-step window of step checkpoints on disk.
+  num_checkpoints_to_keep: 25
+  project: smart
+
+train:
+  batch_size: 6  # 12672 tokens per clip
+  max_steps: 100000  # also the cosine horizon (the trainer uses it for both)
+  # Finetune schedule: a converged pretraining checkpoint under a new attention pattern. From scratch
+  # (init_from=null), override lr=5.0e-4 lr_warmup_steps=400.
+  lr: 0.0001
+  lr_min: 1.0e-06
+  lr_warmup_steps: 2000
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  gradient_checkpointing: true
+  # ---- EMA of the DiT weights (ema-pytorch; CPU fp32 copy, main process only) ----
+  ema:
+    enabled: true
+    decay: 0.9995
+    update_every: 1
+    update_after_step: ${train.lr_warmup_steps}
+  resume_ramp_steps: 1000
+  # ---- flow-matching v-prediction noise schedule (per generation chunk) ----
+  t_sampling:
+    sampling_method: logit_normal  # logit_normal | uniform | mode | cosmap
+    logit_mean: 0.0
+    logit_std: 1.0
+    wan_shift: 1.0
+    uniform_mix: 0.2  # near-clean mass; the rollout denoises each chunk down to t ~ 0
+    eps: 0.001
+    # Per-chunk noise-level mixture (SANA-WM), off: it puts most chunks at t = eps, while the rollout runs
+    # every chunk from t = 1 to 0.
+    chunk_mixture:
+      enabled: false
+      same_t: 0.1  # all chunks share one noise level
+      incremental: 0.2  # monotonically decreasing noise (chunk 0 cleanest)
+      last_chunk_anchor: 0.35  # only the last chunk noised; earlier chunks ~clean
+      teacher_forcing_clean: 0.35  # random clean leading prefix of chunks
+  param_dtype: fp32
+  no_wd_norms_biases: true
+  cam_fp32: true
+  revisit_weight: 8.0

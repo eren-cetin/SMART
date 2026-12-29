@@ -1,0 +1,36 @@
+# MilliVid-encoded LoopCraft shards at the pixel rate (Hydra group `data`): the training data of the Minecraft
+# memory and DiT.
+#   Written by configs/data_prep/encode_loopcraft.yaml: one window = (601, 32, 16, 16) fp16 raw tanh latents,
+#   one latent per pixel frame. The eval scenes are the LoopCraft test split encoded the same way.
+#   Pair with model.latent_ch=32, model.plucker_encoder_temporal_fold=false and
+#   model/vae@evaluate=millivid_loopcraft256. Ground-truth poses, camera pitch 0, vertical fov 130.
+dataset: minecraft  # picker key (src/data/__init__.py build_world_dataloaders)
+
+mode: latent  # read by build_minecraft_dataloaders
+
+camera_pitch_deg: 0.0  # LoopCraft's pitch column is identically zero
+
+eye_height: 1.62
+
+# MineRL's `fov:1.5` expands to 130; K is rebuilt on read, so the field of view is not baked into the shards.
+fov_vertical_deg: 130.0
+
+data_root: ${oc.env:PWD}/data/loopcraft/encoded-millivid/601x256x256/train-scenes
+
+eval_data_root: ${oc.env:PWD}/data/loopcraft/encoded-millivid/601x256x256/eval-scenes
+
+num_eval: 8  # eval scenes, one window per episode
+
+num_workers: 2  # dataloader workers; persistent_workers only when >0
+
+max_shards: null  # debug cap on shard-*.tar scanned (null = all)
+
+shuffle_shards: true
+
+resampled: true  # infinite per-worker resampled train stream (no set_epoch)
+
+# One window is 18.8 MiB as float32, so a 100-sample shuffle buffer would hold 1.8 GiB per worker. The shards
+# are already shard-shuffled and resampled, so a small in-shard buffer costs nothing in mixing.
+shuffle_buffer: 8
+
+clip_frames: null  # null = the whole 601-frame window; a number crops a random contiguous run per read

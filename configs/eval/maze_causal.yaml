@@ -1,0 +1,109 @@
+# @package _global_
+# Maze retrieval eval of the Causal baselines (src/tasks/eval_maze_causal.py).
+#
+# Prefills the clean KV cache with an episode's forward leg (plus the turn, by default), then generates the
+# backward leg autoregressively, chunk by chunk, against it. No memory and no draft: the model's memory is its
+# context. Same raw-pixel trajectory-reversal episodes and full-clip encode/decode path as
+# eval_maze_generation.py / eval_memory.py, but not the same scored span by default (see turn_in_memory).
+#
+# The model arch and the train/evaluate defaults come from the run's own saved config at
+# ${run_dir}/.hydra/config.yaml; the camera rig comes from its `data` block. Eye height and field of view
+# fall back to the dataset family's defaults; the pitch has no default (camera_pitch_deg below).
+#
+# The reversal sets are 2-8x longer than the training clip (T=101 latents vs 205/404/805).
+#
+# Usage:
+#   bash scripts/maze/baselines/causal_full_eval.sh
+#   python -m src.tasks.eval_maze_causal run_dir=outputs/baselines/causal_full
+defaults:
+  - /metrics: full_eval        # reference (PSNR/SSIM/LPIPS) and distribution (FID/FVD) curves
+  - _self_
+
+hydra:
+  run:
+    dir: ${run_dir}/eval/.hydra_runs/retrieval_causal  # config snapshot + log (outputs go to eval/step_*/retrieval_causal/)
+  job:
+    chdir: false  # keep cwd at the repo root so data paths / ${oc.env:PWD} resolve
+
+run_dir: ???  # training run dir (required)
+
+# Checkpoint file under ${run_dir}/checkpoints/, or the path of a slim release file (e.g.
+# checkpoints/baselines/causal_full.pt), which carries its own config; run_dir is then only the output folder.
+checkpoint: latest.pt
+
+# Level stamped on the self-generated context frames (content is not re-noised), the
+# inference half of the run's model.ctx_noise. 0.0 presents the history as perfectly clean.
+ctx_residual_t: 0.0
+
+num_eval_scenes: 4  # reversal episodes to drain from data_root and score
+
+num_views: 801  # pixel frames per episode clip (must be 4k+1; 401 px = 101 latents)
+
+num_denoise_steps: 35  # Euler steps per chunk in the AR rollout (wan_shift inherited from the run)
+
+vae_path: null  # Wan-VAE decoder path for decoded videos (null = inherit the run's)
+
+# Camera mount tilt. null = the run's own data.camera_pitch_deg. A run config without the key must set it
+# here (maze: 5.71; Minecraft: 0.0).
+camera_pitch_deg: null
+
+save_videos: true  # decode and write the generated mp4s per scene
+
+fps: 8  # mp4 frame rate
+
+# Suffix on the eval/step_*/retrieval_causal<out_suffix> output folder, so variants at the same step (a
+# longer data_root, a denoise-step sweep) do not overwrite each other. "" = plain retrieval_causal/. (EMA
+# weights are tagged with _ema on the step folder automatically.)
+out_suffix: ''
+
+wandb: false  # also log the videos to a wandb run named ${name}_eval_${arch}
+
+wandb_project: null  # null = the training run's logger.project
+
+seed: null  # null = inherit the run's seed
+
+# Raw-pixel trajectory-reversal episodes (per-episode {fwd,turn,bwd} legs, 64x64 RGB), the same sets
+# eval_memory.py / eval_maze_generation.py score. Override on the CLI (data_root=...) for another set.
+#
+# Every clean set carries a per-frame seen_mask, which turns on the metrics.reference.masked_regions
+# breakdown (recall vs hallucination). Legs are 401/21/401: 205 latent frames, of which 100 are the memory.
+# The directory name is the forward-leg length (801 / 1601 also exist); memory size and clip length change
+# with it, so those are separate tables.
+data_root: ${oc.env:PWD}/data/maze/eval/401x64x64
+
+# true: the turn leg is context and only the backward leg is generated; false: turn + backward are
+# generated and scored.
+turn_in_memory: true
+
+# Second curve `gen_tf`: clean ground-truth history instead of the model's own generations, the ceiling
+# without exposure bias. Off by default because it doubles the rollout cost, and teacher-forcing the reverse
+# leg hands the model the very frames it is supposed to recall.
+teacher_forced: false
+
+# Frames per extend_clean_cache call when building the forward-leg cache (rounded down to a multiple of
+# chunk_n). Bounds the attention-mask memory; batching is exact.
+prefill_frames: 48
+
+# Write per_scene_partial.json every N episodes. The aggregate metrics.json lands only after the last
+# episode, so on a long run this is what survives an interruption. 0 = off.
+flush_every: 25
+
+# Measure per-episode FLOPs on episode 0 with one extra throwaway rollout (FlopCounterMode perturbs the
+# output it measures, so the scored rollout is never instrumented). Turn off for long sweeps.
+measure_flops: true
+
+# Per-scene artifacts (scene_NNN/{metrics.json, *.mp4}) for the first N episodes only; the
+# aggregate metrics.json always covers every scored episode. null = all.
+viz_scenes: null
+
+# Cap each chunk's clean context at this many latent frames (the sink stays visible; null = the model's own
+# window). A positive value recomputes the clean keys from the window instead of using the KV cache, since a
+# cached clean key aggregates every earlier clean chunk.
+context_window: null
+
+# true: serve context_window from a rolling KV cache built at the model's own W (the regime of a
+# window-trained model); false: strictly bounded context. Ignored when context_window is null.
+rolling_cache: false
+
+# Output root under ${run_dir}; keeps an ablation out of the main eval/ tree.
+eval_dirname: eval

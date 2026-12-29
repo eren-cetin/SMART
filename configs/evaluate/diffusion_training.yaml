@@ -1,0 +1,8 @@
+# In-training eval settings of the maze DiT trainers (Hydra group `evaluate`).
+every_steps: 1000             # eval cadence (teacher-forced chunk-denoising x0 MSE/PSNR + videos)
+viz_every_N_evals: 1          # run the (expensive) multi-step rollouts + decode videos every Nth eval
+num_denoise_steps: 35         # Euler steps per chunk in the eval pred_tf / pred_ar rollouts
+# Level stamped on the clean context window during the eval AR rollout (content is not re-noised): the
+# inference half of model.ctx_noise, which trains the model to handle a history it should not fully trust.
+# 0.0 presents the history as perfect; the trained range is (0, ctx_noise.t_max].
+ctx_residual_t: 0.0

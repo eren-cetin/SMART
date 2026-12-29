@@ -1,0 +1,62 @@
+# @package model
+# Maze DiT backbone, chunk geometry and the conf_cond / ctx_noise blocks (configs/maze/dit.yaml,
+# configs/maze/dit_pretrain.yaml and the causal baselines). Lands at model.*; model.ssm.* is contributed
+# separately by the model/memory group.
+# ---- Latent shape (Wan-VAE encoded; fixed by the encoded shards) ----
+latent_ch: 16          # Wan-VAE latent channels
+latent_h: 8            # latent grid height
+latent_w: 8            # latent grid width
+patch_size: [1, 1, 1]  # (patch_t, patch_h, patch_w); patch_t must be 1. [1,1,1] -> ppf=64, patch_grid=(8,8)
+
+# ---- DiT backbone ----
+# 250.16M trainable; its width is independent of the memory's (own patch embed, no weight sharing).
+dim: 1024              # DiT hidden width
+num_heads: 8           # head_dim = 1024/8 = 128
+num_layers: 14         # number of ChunkDiTBlockWithPRoPE layers
+ffn_dim: 6400          # 6.25x dim; Wan's FFN ratio rises as scale falls (2.70 @14B, 5.83 @1.3B)
+norm_eps: 1.0e-6       # RMSNorm / LayerNorm epsilon
+freq_dim: 256          # Wan sinusoidal timestep dim (fixed)
+rerope_last_k_temporal: 20  # d_cam PRoPE width (%4==0, <= dc at head_dim=128)
+# Sink queries read the whole clean sink block instead of only themselves, so frame 0's patches
+# mix; they still never see generation keys.
+sink_self_attend: true
+
+# ---- Chunk geometry ----
+chunk_n: 3             # N: frames per generation chunk (jointly denoised at one noise level)
+window_w: 6            # W: clean context window width in frames (2 past chunks at N=3)
+trans_scale: 1.0       # fixed PRoPE translation-column denominator (Memory Maze poses are bounded)
+
+# How the clean (sink + context) rows attend. self = a clean token attends only itself, so every clean key
+# is a per-patch MLP. block_causal = ACDiT SCAM over the same W window generation uses (own chunk + the
+# W // N below it, 2 at N=3 W=6); a clean key then depends on earlier clean chunks, which requires the
+# KV-cache rollout (ar_generate enables it automatically; generate_chunk refuses). MemoryDiT only.
+clean_stream: self
+
+# ---- Memory (the draft generator) ----
+# memory_ckpt set: load the memory (arch from its stored config) and freeze it (train.freeze_memory).
+# null: build the memory from the `model.ssm` group and train it jointly (train.freeze_memory=false).
+ssm_mode: causal       # causal | oracle (non-causal upper bound)
+memory_ckpt: null         # the checkpoint path is set by the entry config or the launcher
+
+# ---- Label-only confidence conditioning ----
+# The draft carries a distrust label tau_c = clip(err_hat / (conf_alpha - floor), 0, tau_max), with
+# err_hat = max(conf_alpha / conf - floor, 0) (src/model/dit/memory_cond.conf_to_tau; no new params).
+# Disabled -> confidence-blind model.
+conf_cond:
+  enabled: true
+  label: tau        # tau = 1 - tau_c in the mask channels; none = constant 1 (augmentation kept, label withheld)
+  k: 1.0               # not read: the map above has no gain
+  conf_alpha: 0.2      # the memory's ConfLoss alpha (err_hat = alpha / conf)
+  tau_max: 0.8         # clamp: keeps honest reads below the tau = 1 label of a corrupted draft
+  p_stream: 0.2        # train-time whole-draft dropout prob (noise anchor + tau = 1; CFG null branch)
+  p_cell: 0.05         # train-time per-cell corruption prob (blend to noise, label raised to match)
+  p_frame: 0.08        # train-time whole-frame corruption prob (blend or wrong-frame draft)
+  frame_shuffle: 0.5   # share of corrupted frames replaced by another frame's draft (tau = 1)
+
+# ---- Context-noise augmentation (restricted Diffusion Forcing): train-time only, noise some
+# context frames and stamp their true t, so imperfect (generated) context at rollout is in distribution.
+ctx_noise:
+  enabled: true
+  p_clip: 0.5          # prob a clip's context window is augmented at all
+  p_frame: 0.5         # per-frame noising prob within an augmented clip
+  t_max: 0.3           # frame noise level ~ U(0, t_max]

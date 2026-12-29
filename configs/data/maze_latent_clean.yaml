@@ -1,0 +1,28 @@
+# Wan-VAE-encoded clean Memory-Maze shards (Hydra group `data`): the maze episodes rendered without the target
+# border and without the goal spheres.
+#
+# Encoded by the model/vae finetuned_maze64_clean VAE; score these only with that VAE. To regenerate, delete
+# the directory first: the encoder resumes by skipping what it finds, so it would append instead.
+#   bash scripts/data/encode_maze.sh
+mode: latent  # read by build_maze_dataloaders
+
+# Memory-Maze camera mount tilt. Recorded here rather than hardcoded: the pose is the memory address, so a
+# checkpoint must be scored with the tilt it was trained with.
+camera_pitch_deg: 5.71
+
+data_root: ${oc.env:PWD}/data/maze/encoded/401x64x64/train-scenes
+
+eval_data_root: ${oc.env:PWD}/data/maze/encoded/401x64x64/eval-scenes  # eval split
+
+num_eval: 8  # eval scenes, one window per episode
+
+num_workers: 4  # dataloader workers; persistent_workers only when >0
+
+max_shards: null  # debug cap on shard-*.tar scanned (null = all)
+
+shuffle_shards: true
+
+resampled: true  # infinite per-worker resampled train stream (no set_epoch)
+
+# Must span several shards: one shard holds consecutive, overlapping windows of the same episodes.
+shuffle_buffer: 2000

@@ -1,0 +1,18 @@
+.venv/
+.cache
+.ruff_cache/
+**/__pycache__/
+
+# local environment file; nothing in the repo reads it
+.env
+
+# datasets, results and run folders live at the repo root; root-anchored so that src/data, configs/data and
+# scripts/data stay tracked
+/data
+/paper_results
+/outputs/
+/outputs_clean/
+/outputs_minecraft/
+/results*/
+/tmp/
+/logs/

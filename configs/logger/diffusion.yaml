@@ -1,0 +1,8 @@
+# DiT trainer logger: shared wandb base + DiT-run cadences.
+defaults:
+  - wandb
+  - _self_
+
+project: smart
+watch_interval: 1000           # wandb.watch histogram cadence
+save_steps: 500

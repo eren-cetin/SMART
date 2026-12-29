@@ -1,0 +1,65 @@
+# @package _global_
+# Score the released MilliVid / FramePack / full-resolution-rollout checkpoints with this repo's MetricSuite,
+# aligned with src/tasks/eval_minecraft_generation.py (the SMART row of the Minecraft generation table).
+#
+# Generation is upstream's own (src/external/millivid Evaluator -> model.test_step); only the benchmarker is
+# replaced. Same episodes, ground-truth pixels, pixel quantization, bands and per-band FID/FVD as the eval of
+# the Minecraft DiT. Driver: src.tasks.eval_minecraft_baselines; merge: src.tasks.merge_millivid_baselines.
+#
+# Usage (one GPU per shard):
+#   bash scripts/minecraft/baselines/millivid_eval.sh
+#   python -m src.tasks.eval_minecraft_baselines shard_id=0 num_shards=12
+
+defaults:
+  - /data: loopcraft_pixel_256_test2048
+  - /metrics: full_eval
+  - _self_
+
+seed: 42
+
+checkpoint_paths:
+  resume: null                 # unused here
+
+out_dir: ${oc.env:PWD}/outputs/eval/minecraft/millivid
+tmp_root: /tmp/${oc.env:USER}-millivid-suite   # node-local pyramids, rewritten per batch
+
+millivid_root: ${oc.env:PWD}/src/external/millivid
+ckpt_dir: ${oc.env:PWD}/checkpoints/millivid
+decoder: autoencoder_3zg3ovzdhnun_128000.ckpt   # encodes the context pyramids and decodes every method
+checkpoint_step: 192000
+
+# name -> upstream experiment + checkpoint. Order is the per-batch run order.
+methods:
+  millivid: {experiment: main_millivid, checkpoint: millivid_192k.ckpt}
+  framepack: {experiment: main_framepack, checkpoint: framepack_192k.ckpt}
+  full_res: {experiment: main_full_resolution_rollout, checkpoint: full_resolution_rollout_192k.ckpt}
+
+# Protocol, identical to eval_minecraft_generation on the 2048 split.
+first_denoised_frame: 256
+test_num_frames: 2048
+sampling_steps: 50
+# Upstream draws noise over the whole batch tensor, so batch composition is part of the sample. Every
+# method sees the same batches.
+batch_size: 4
+encode_chunk: 1024   # upstream autoencoder test_step's frames.split(1024)
+
+num_eval_scenes: 250
+
+# Write the generated frames (and the episode's ground truth once) as mp4 under <out_dir>/videos.
+# Off by default: ~30 s and ~15 MB per episode per method.
+save_videos: false
+fps: 8
+
+# Score MilliVid's officially filtered test episodes instead of the first num_eval_scenes of the
+# stream: `episode_keys` is their index.json (<chunk>/<ep> keys). A root converted from the whole
+# test_images tree numbers episode i as chunk*1000 + ep, so no map is needed; a root converted from a
+# partial tree needs `episode_map` ({flat scene id: "<chunk>/<ep>"}, built from its .manifest.tsv).
+# `episode_offset` shifts this pass's episode numbering so two passes over different roots stay
+# disjoint in the segment bookkeeping.
+episode_keys: null
+episode_map: null
+episode_offset: 0
+# Contiguous blocks of ceil(num_eval_scenes / num_shards) episodes, the same blocks as the eval of the
+# Minecraft DiT, so a shard scores the same episodes there and here.
+num_shards: 12
+shard_id: 0

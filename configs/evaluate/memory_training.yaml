@@ -1,0 +1,6 @@
+# In-training eval settings of train_memory (Hydra group `evaluate`).
+every_steps: 5000            # eval cadence (next-frame MSE + recall MSE on eval_ds)
+viz_every_N_evals: 1         # decode videos every Nth eval
+recall_frame_idx: 25         # eval: the fixed past frame to recall (frame0 + this frame's generation videos)
+fusion_seed: 0               # seed of the fixed-target eval/psnr_fusion probe (identical targets across runs and steps)
+addr_diag: true              # not read by the trainer

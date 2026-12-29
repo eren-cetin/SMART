@@ -1,0 +1,18 @@
+# LoopCraft test at 256x256, whole 2048-frame episodes, selected so that the tail keeps revisiting the context
+# (Hydra group `data`): the Minecraft evaluation set of the paper.
+#
+# 240 of 2500 walks whose tail keeps returning to the context: every 512-frame stretch of the tail comes within
+# 4 blocks of the first 256 frames (selection described in the MinecraftDataGen README).
+#
+# Every episode in the root is scored, so no `episode_keys` is needed; `episode_map` = this root's
+# scene_keys.json names the positional scene ids by `<chunk>/<ep>`.
+defaults:
+  - loopcraft_pixel_256
+  - _self_
+
+roots: ["${oc.env:PWD}/data/loopcraft/eval/2048x256x256"]
+eval_roots: ["${oc.env:PWD}/data/loopcraft/eval/2048x256x256"]
+num_views: 2048        # 256 context + 1792 generated
+shuffle_shards: false  # deterministic episode order
+shuffle_buffer: 0
+num_workers: 0         # one decoded 2048-frame window is ~1.6 GB

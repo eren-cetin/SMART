@@ -1,0 +1,8 @@
+# train_vae logger: shared wandb base + VAE-run cadences.
+defaults:
+  - wandb
+  - _self_
+
+project: smart               # wandb project of the VAE finetunes
+watch_interval: 1000         # wandb.watch histogram cadence
+save_steps: 1000

@@ -1,0 +1,180 @@
+[project]
+name = "smart"
+version = "0.1.0"
+description = "SMART: a pose-addressed state-space memory for long-horizon video world models"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+# Every version is the one of the environment the paper results were produced in (Python 3.12, CUDA 12.8).
+dependencies = [
+    # core
+    "torch==2.10.0",
+    "torchvision==0.25.0",
+    "triton==3.6.0",
+    "numpy==2.4.2",
+    "scipy==1.18.0",
+    "einops==0.8.1",
+    "hydra-core==1.3.2",
+    "omegaconf==2.3.1",
+    "accelerate==1.13.0",
+    "ema-pytorch==0.7.9",
+    "safetensors==0.5.3",
+    "packaging==26.2",
+    "tqdm==4.68.3",
+    "colorama==0.4.6",
+    # memory kernels: the slot store runs on the Triton GSA kernels of flash-linear-attention (import name
+    # fla), its pose cross-attention and the Wan attention on flash-attn (compiled, see [tool.uv] below)
+    "flash-linear-attention==0.5.0",
+    "flash-attn==2.8.0.post2",
+    # data, logging, videos
+    "webdataset==1.0.2",
+    "av==13.1.0",
+    "imageio==2.37.3",
+    "imageio-ffmpeg==0.6.0",
+    "moviepy==2.0.0",
+    "pillow==12.1.1",
+    "matplotlib==3.10.8",
+    "wandb==0.21.0",
+    # metrics (src/metrics, FLOP counts)
+    "lpips==0.1.4",
+    "torchmetrics==1.8.2",
+    "torch-fidelity==0.4.0",
+    "lightning==2.6.1",
+    "huggingface-hub==0.36.2",
+    "easydict==1.13",
+    "clip",
+    "fvcore==0.1.5.post20221221",
+    # src/external/wan (maze VAE and DiT blocks)
+    "diffusers==0.31.0",
+    "transformers==4.57.0",
+    "tokenizers==0.22.2",
+    "ftfy==6.3.1",
+    "regex==2025.7.34",
+    # src/external/millivid (Minecraft autoencoder, DiT backbone and baselines; its model package imports
+    # its metric stack, so loading the autoencoder alone needs all of these)
+    "timm==1.0.19",
+    "jaxtyping==0.3.9",
+    "beartype==0.22.9",
+    "dacite==1.9.2",
+    "torchdata==0.11.0",
+    "clean-fid==0.1.35",
+    "lightglue",
+    "kornia==0.8.3",
+    "opencv-python==4.13.0.92", # the paper environment ran OpenCV 4.13.0
+]
+
+[project.optional-dependencies]
+# DFoT baseline (scripts/maze/baselines/dfot_*.sh).
+dfot = [
+    "rotary-embedding-torch==0.9.1",
+    "roma==1.6.1",
+    "pytubefix==10.11.0",
+    "requests==2.34.2",
+]
+# GeoCache on Lyra (scripts/maze/baselines/geocache_*.sh). transformer-engine compiles against the CUDA
+# toolkit and cuDNN headers, see src/external/lyra/INSTALL.md.
+geocache = [
+    "megatron-core==0.12.1",
+    "transformer-engine[pytorch]==2.16.1",
+    "peft==0.17.1",
+    "loguru==0.7.3",
+    "attrs==26.1.0",
+    "boto3==1.38.31",
+    "botocore==1.38.46",
+    "cloudpickle==3.0.0",
+    "dill==0.4.0",
+    "ffmpegcv==0.3.18",
+    "iopath==0.1.10",
+    "nvidia-ml-py==13.595.45",
+    "opencv-python==4.13.0.92",
+    "pandas==3.0.1",
+    "pyyaml==6.0.3",
+    "termcolor==3.3.0",
+    "trimesh==4.11.2",
+]
+
+[dependency-groups]
+dev = ["ruff==0.15.20"]
+
+[tool.uv]
+# The code is run from the repo root through PYTHONPATH (scripts/utils.sh); nothing is installed as a package.
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# The paper environment combined these versions although the packages named in the comments ask for others.
+override-dependencies = [
+    "pillow==12.1.1", # moviepy 2.0.0 asks for pillow < 11
+]
+
+# flash-attn has no wheel for torch 2.10: it compiles from source against the locked torch and needs the
+# CUDA 12.8 toolkit (nvcc) and gcc on the path. FLASH_ATTN_CUDA_ARCHS=80 builds the sm_80 kernels only
+# (enough for every Ampere or newer GPU); see the README.
+[tool.uv.extra-build-dependencies]
+flash-attn = [{ requirement = "torch", match-runtime = true }, "psutil", "ninja", "packaging", "wheel"]
+clip = ["setuptools<81"] # its setup.py imports pkg_resources
+transformer-engine-torch = [{ requirement = "torch", match-runtime = true }]
+
+[tool.uv.extra-build-variables]
+flash-attn = { FLASH_ATTENTION_FORCE_BUILD = "TRUE" }
+
+# The flash-attn source distribution has no static metadata; this lets uv lock without building it.
+[[tool.uv.dependency-metadata]]
+name = "flash-attn"
+version = "2.8.0.post2"
+requires-dist = ["torch", "einops"]
+
+# The transformer-engine-torch source distribution picks its CUDA flavour while it builds; pin the CUDA 12 one.
+[[tool.uv.dependency-metadata]]
+name = "transformer-engine-torch"
+version = "2.16.1"
+requires-dist = [
+    "torch>=2.1",
+    "einops",
+    "onnxscript",
+    "onnx",
+    "packaging",
+    "pydantic",
+    "nvdlfw-inspect",
+    "transformer-engine-cu12==2.16.1",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+clip = { git = "https://github.com/openai/CLIP.git", rev = "dcba3cb2e2827b402d2701e7e1c7d9fed8a20ef1" }
+lightglue = { git = "https://github.com/cvg/LightGlue.git", rev = "eb42fee2d71449efb0aa5c10549752b5d75384d8" }
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+# metrics/dfot: vendored DFoT metrics, kept diffable upstream
+extend-exclude = ["src/external", "src/metrics/dfot"]
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+    "I",  # isort
+    "B",  # flake8-bugbear
+    "C4", # flake8-comprehensions
+    "UP", # pyupgrade
+]
+ignore = [
+    "E501", # line too long (handled by formatter)
+    "B008", # do not perform function calls in argument defaults
+    "C901", # too complex
+    "F722", # jax-typing false positive errors
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyright]
+reportArgumentType = "none"
+reportPossiblyUnboundVariable = "none"
+reportAttributeAccessIssue = "none"

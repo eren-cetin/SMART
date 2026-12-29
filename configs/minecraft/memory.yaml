@@ -1,0 +1,113 @@
+# @package _global_
+# The paper's LoopCraft (Minecraft) memory: the slot memory on MilliVid stride-1 LoopCraft latents, 601-frame
+# windows (trained by src/training/train_memory.py). 8 layers x 6 heads x head dim 64 x 16 slots (98,304 state
+# floats, as on the maze), dim 768, 132.78M params. The Minecraft DiT (minecraft/dit) reads this memory.
+#
+#   bash scripts/minecraft/train_memory.sh
+#
+# model.num_slots is 256 in this file; the launcher passes model.num_slots=16, the paper value.
+#
+# Loss weights are the maze values x 0.144, the variance ratio of the raw MilliVid latents to the whitened
+# Wan latents. A full 601-frame clip needs a 24 GB GPU; lower data.clip_frames if it does not fit.
+defaults:
+  - /data: loopcraft_millivid_601
+  - /model/memory: base
+  - /evaluate: memory_training
+  - /logger: memory
+  - /model/vae@evaluate: millivid_loopcraft256  # the VAE that encoded the data group's shards
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/minecraft/memory/${now:%Y%m%d}/${now:%H%M%S}
+
+seed: 42
+
+checkpoint_paths:
+  resume: null  # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+model:
+  latent_ch: 32  # MilliVid: 32 tanh channels on the 16 x 16 grid
+  latent_h: 16  # a 16 x 16 latent grid (LoopCraft MilliVid windows are (601, 32, 16, 16))
+  latent_w: 16
+  ssm_head_dim: 64  # memory inner width 6 x 64 = 384; dim stays 768
+  num_layers: 8  # the model/memory base group has 12
+  num_slots: 256  # slots per head; the launcher sets 16 (see the header). topk stays 1
+  gta_trans_coeff_init: 1.0  # |t| is < 1 after cam_trans_scale, so the SE(3) warp starts as a proper SE(3) element
+  plucker_encoder_input: footprint  # [o x d, d | (o + lambda d)/scale ...]; raw, no lift
+  plucker_origin_scale: 1.0  # cam_trans_scale already divides the origin; the encoder must not divide it again
+  plucker_encoder_temporal_fold: false  # stride-1 latents: one camera per latent frame, no 4x fold
+  plucker_lift_fp32: true
+  # Pose-only addressing: the pose block takes the full ssm_head_dim and routing depends on the pose alone.
+  content_key_dim: 0
+  pool_K: 16
+  plucker_encoder_in_res: 128  # resolution the rays are cast at
+  plucker_encoder_fourier_bands: 0  # no Fourier lift (unused in footprint mode)
+  cam_trans_scale: 40.0  # c2w translation / 40 at the model boundary
+  pool_tiles: [4, 4]  # 4 x 4 tiles of 4 x 4 latent cells
+  plucker_footprint_depths: [2.0, 4.0, 8.0, 16.0]  # metric blocks
+  plucker_footprint_bands: 0
+  pose_decoder_n_poses: 1  # one pose target per latent frame (the 4-pose fold rule would index 4i)
+  # Full 601-frame clips at 256 patches per frame fit only with the tokenizer / detokenizer checkpointed.
+  checkpoint_tokenizer: true
+
+evaluate:
+  # In-training eval is off (> max_steps): no GPU headroom at 601 frames. Score checkpoints separately.
+  every_steps: 200000
+  recall_frame_idx: 100  # psnr_frame<idx>_recall: the fixed past frame to recall
+  heldout_frac: 0.25  # fixed-seed reserved set per eval scene -> eval/psnr_heldout{,_wf,_wf_ctx}, n_heldout
+  heldout_block: 4  # the held-out probe reserves runs of 4, like training
+  heldout_seed: 0
+  heldout_queries: 2
+  heldout_gap: 4
+
+train:
+  batch_size: 1  # 601-frame clips; 12 clips per step on 12 GPUs
+  max_steps: 100000
+  stop_steps: null  # early-stop bound (<= max_steps); the LR cosine still targets max_steps
+  lr: 0.0005
+  lr_min: 1.0e-06
+  lr_warmup_steps: 200
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  gradient_checkpointing: true
+  resume_ramp_steps: 1000  # on resume, cosine-ramp LR from saved value onto base schedule; 0 disables
+  # ---- recall objective (world units = Minecraft blocks) ----
+  p_future: 0.1  # per-frame regime prob: future frame revisiting an already-seen pose
+  p_current: 0.02  # per-frame regime prob: read the current frame's own write back
+  revisit_pos_eps: 0.4  # revisit gate: max position distance (blocks)
+  revisit_head_cos: 0.9  # revisit gate: min heading cosine
+  revisit_min_gap: 56  # pixel frames; ~6 blocks of travel at 0.107 blocks/frame
+  # ---- fusion supervision ----
+  p_fusion: 0.45  # per-frame regime prob: a novel future view co-observed by >= fusion_cov_k seen frames
+  p_control: 0.01  # never-co-observed yardstick; excluded from the loss, measured only
+  fusion_warmup_steps: 0  # no ramp: the full fusion share from step 1
+  fusion_cov_k: 4  # one observer is single-view transfer, not fusion
+  fusion_probe_depths: [1.0, 2.0, 3.0, 4.0, 6.0]  # optical-axis depths (blocks) probed for co-visibility
+  fusion_cov_depth_max: 4.0  # the observer must have been close enough to resolve the content
+  fusion_head_cos: 0.6  # 53 deg off-axis; blocky geometry shows different faces past that
+  conf_alpha: 0.15
+  lambda_writefree: 1.0
+  lambda_read_entropy: 0
+  read_entropy_target_nats: 3.0
+  read_entropy_noise: 0
+  lambda_addr_pose: 0.15
+  lambda_addr_var: 0.015
+  lambda_addr_cov: 0.00015
+  lambda_addr_tokdec: 0.0  # tiles are geometrically distinct; no orthogonality push is needed
+  lambda_addr_smooth: 0.0  # off on LoopCraft
+  conf_err_floor: 0.007
+  heldout_frac: 0.25  # fraction of latent frames 1..T-1 reserved per clip (0 = off)
+  heldout_block: 4  # reserved run length in latent frames
+  heldout_gap: 4  # min written frames between reserved runs; the first and last frame are never reserved
+  heldout_queries: 2  # every reserved frame is queried from this many later positions (assigned, not drawn)
+  p_heldout: 0.0  # extra i.i.d. band on top of the assignment; 0 = the assignment is the whole held-out regime
+  heldout_wf_weight: 1.0  # write-free loss weight at reserved frames (0 = mask-only control)
+  heldout_plain_mse: true  # plain MSE on the held-out causal + write-free terms; recall keeps the conf loss
+  cam_fp32: true  # cameras reach the model in fp32 instead of bf16-rounded
+  addr_pose_target: tile_rays  # per-token tile-ray targets for the pose decoder
+  fusion_max_horizon: 48  # max frames ahead for fusion and control targets
+  # fp32 master weights and Adam moments under the bf16 autocast, as on the maze: bf16 params round away
+  # small late-schedule updates.
+  param_dtype: fp32

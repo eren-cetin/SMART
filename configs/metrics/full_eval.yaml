@@ -1,0 +1,26 @@
+# What to measure (Hydra group `metrics`), shared by every standalone eval entry point. Orthogonal to
+# the `evaluate` group, which sets when to evaluate during training. Parsed by MetricSuite.from_cfg.
+#
+# Everything on. Switch on the CLI: metrics=reference | distribution
+reference:            # frame-aligned decoded-pixel metrics; needs GT frame correspondence
+  enable: true
+  psnr: true
+  ssim: true
+  lpips: true         # the slow one: one forward per frame through AlexNet/VGG
+  lpips_net: alex     # alex | vgg
+  per_frame: true     # keep the (T,) curves that feed the plots + the per-scene json
+  # Visibility regions to also score psnr/ssim over (src/metrics/masks.py), on reversal sets that
+  # carry a seen_mask; ignored elsewhere. `seen` counts sky, so it is the complement of `unseen`
+  # rather than a surface-only region: compare seen_surface vs unseen for like-for-like recall.
+  masked_regions: [seen, unseen, seen_surface, geometry]
+
+latent: # model-space PSNR; peak auto-set from the run (1.0 for a 0-1 RGB run, 2.0 for Wan latents)
+  enable: true
+
+distribution:         # FID/FVD: no frame correspondence needed, so valid where PSNR is not
+  enable: true
+  fid: true           # needs torch-fidelity for the Inception weights; auto-skips without it
+  fvd: true
+  clip_len: 16        # StyleGAN-V "FVD16": one FVD sample per clip, not per episode
+  clip_stride: null   # null = clip_len (non-overlapping; a tail shorter than clip_len is dropped)
+  batch_clips: 16     # clips per I3D forward

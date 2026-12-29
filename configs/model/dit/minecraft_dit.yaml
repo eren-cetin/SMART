@@ -1,0 +1,30 @@
+# @package model
+# MilliVid's DiT backbone (src/model/dit/base/millivid), the backbone of the Minecraft DiT. Lands at model.*,
+# same as memory_dit.yaml; pick one.
+#
+# The values below reproduce the backbone of the released millivid_192k / framepack_192k /
+# full_resolution_rollout_192k checkpoints. All three share this network; they differ only in how their
+# rollout spends a fixed per-pass token budget, never in the weights' shape.
+#
+# Conditioning is upstream's: a three-way Minecraft action embedding (forward / turn left / turn right)
+# folded into the per-token modulation stream. It has no config key because the released checkpoints fix
+# the vocabulary at 3.
+
+# ---- Latent shape ---- (MilliVid's own autoencoder: a 4-level pyramid over 256px frames)
+# image_shape / patch_shape only derive the token grid: latent_shape = image / patch = 16x16, so level 0 is
+# 256 tokens/frame and each level up halves both axes (256 / 64 / 16 / 4).
+image_shape: [256, 256]
+patch_shape: [16, 16]
+latent_channels: 32     # MilliVid autoencoder latent width per token
+available_num_levels: 4 # pyramid levels the learned level embedding must cover
+
+# ---- DiT backbone ----
+# S = 12 blocks x 384 (6 heads); B = 12 x 768 (12 heads); L = 24 x 1024 (16 heads);
+# XL = 28 x 1152 (16 heads). head_dim is 64 everywhere except XL (72).
+# B totals 129.56M params: 128.33M backbone + 1.21M read-out + 25k patchify.
+model_size: B
+
+# ---- Classifier-free guidance dropout ----
+# 0.0: no CFG dropout. Upstream trains with 0.1 but evaluates at guidance scale 1, and for an image-to-video
+# model a dropped anchor frame would mean generating clips from nothing.
+guidance_dropout_probability: 0.0

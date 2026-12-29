@@ -1,0 +1,105 @@
+# @package _global_
+# The paper's Minecraft DiT on LoopCraft: the MilliVid image-to-video DiT (arch minecraft_dit, trained by
+# src/training/train_dit_minecraft.py) conditioned on the draft of the frozen slot memory of minecraft/memory.
+#
+#   bash scripts/minecraft/train_dit.sh
+#
+# Warm-starts from MilliVid's released full_resolution_rollout_192k checkpoint with zeroed cond columns.
+# Effective batch 64 = GPUs x batch_size x grad_accum_steps; the launcher keeps it. max_steps counts
+# optimizer steps.
+defaults:
+  - /data: loopcraft_millivid_601
+  - /model/dit: minecraft_dit
+  - /logger: diffusion
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/minecraft/dit/${now:%Y%m%d}/${now:%H%M%S}
+
+seed: 42
+
+checkpoint_paths:
+  resume: null  # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+model:
+  arch: minecraft_dit
+  # ---- Geometry ----
+  # W=6 context + G=3 generation = 9 frames x 256 = 2,304 tokens, of which 768 (33%) are supervised.
+  # G=3 matches MilliVid's and FramePack's prediction chunk.
+  num_context_frames: 6
+  num_gen_frames: 3
+  # ---- Warm start: the released DiT ----
+  millivid_ckpt: ${oc.env:PWD}/checkpoints/millivid/full_resolution_rollout_192k.ckpt
+  # The frozen memory at its final step 100,000. Its arch, conf_alpha (0.15) and conf_err_floor (0.007)
+  # resolve from the config stored with this checkpoint.
+  memory_ckpt: ${oc.env:PWD}/checkpoints/minecraft/memory.pt
+  # Parallel chunk_gsa instead of fused_recurrent_gsa for the memory forward: faster, and the draft matches
+  # the recurrent kernel up to rounding.
+  ssm_use_chunk: true
+  conf_cond:
+    enabled: true
+    label: tau  # tau | none (none withholds the label but keeps the augmentation)
+    # Trust label tau = err_hat / (alpha - floor) in one mask channel. null = alpha and err_floor from the
+    # config stored with memory_ckpt; tau_max reserves tau = 1 for corrupted and null drafts.
+    conf_alpha: null
+    tau_max: 0.8
+    p_stream: 0.05  # whole-draft dropout -> noise + tau = 1; the null branch of the draft ablation and of CFG
+    p_cell: 0.0  # per-cell noise is detectable from the draft itself, so it teaches the label little
+    p_frame: 0.08
+    frame_shuffle: 0.5
+  # ---- Context corruption ----
+  # Drawn per clip (`apply_ctx_noise`), so the model does not learn to ignore the draft:
+  #   * p_clip / p_frame / t_max: mild per-frame context noise, against exposure bias;
+  #   * p_blank: the whole window to t = 1 (pure noise), so the draft is the only source.
+  ctx_noise:
+    enabled: true
+    p_clip: 0.5  # prob a clip's context window gets the mild treatment at all
+    p_frame: 0.5  # per-frame prob within such a clip
+    t_max: 0.3  # mild level ~ U(0, t_max]
+    p_blank: 0.15  # prob the whole window is blanked instead (mutually exclusive with the above)
+    # Stale context (`apply_stale_context`): the window is [s - d - W, s - d) with d ~ U{1..stale_max}, so
+    # its layout disagrees with the target while the pose-aligned draft does not, as under rollout drift.
+    # 0.0 = off.
+    p_stale: 0.0
+    stale_max: 48
+
+logger:
+  name: minecraft_dit
+  project: smart
+
+evaluate:
+  every_steps: 1000
+
+train:
+  batch_size: 2  # per device
+  max_steps: 80000
+  param_dtype: fp32
+  gradient_checkpointing: true
+  grad_accum_steps: 8
+  optimizer: adamw  # adamw | muon_adamw (upstream's; needs torch.optim.Muon, torch >= 2.9)
+  lr_schedule: warmup_flat
+  # Lower than upstream's scaled LR: the model warm-starts from a converged checkpoint.
+  lr: 0.00015
+  lr_warmup_steps: 2000
+  weight_decay: 0.01
+  grad_clip: 1.0  # upstream's value
+  # ---- Warm-start asymmetry: a higher LR for the one tensor holding new parameters ----
+  # `patchify` trains at lr * graft_lr_mult: its mask and draft columns start at zero. 1.0 = single LR.
+  graft_lr_mult: 4.0
+  lr_min: 1.0e-06  # read by lr_schedule: cosine only
+  noise_schedule:
+    name: cosine_vp
+    logsnr_min: -15.0
+    logsnr_max: 15.0
+    shift: 1.0  # level-independent, as in the MilliVid paper
+  t_sampling:
+    sampling_method: uniform
+    wan_shift: 1.0
+    eps: 0.0
+  ema:
+    enabled: true
+    decay: 0.9995
+    update_every: 1
+    update_after_step: ${train.lr_warmup_steps}
+  resume_ramp_steps: 1000

@@ -1,0 +1,14 @@
+# LoopCraft's test split at its native 256x256, whole 2048-frame episodes (Hydra group `data`).
+# The length of MilliVid's published evaluation (250 episodes, 1791 generated frames), which fills the fourth
+# reporting band, 769-1792. A separate conversion from the 1024-frame split (`dataset.json` of 250 samples,
+# not that split's `index.json`), so the episode lists differ.
+defaults:
+  - loopcraft_pixel_256
+  - _self_
+
+roots: ["${oc.env:PWD}/data/loopcraft/test/2048x256x256"]
+eval_roots: ["${oc.env:PWD}/data/loopcraft/test/2048x256x256"]
+num_views: 2048        # the whole episode: 256 context + 1792 generated
+shuffle_shards: false  # deterministic episode order
+shuffle_buffer: 0
+num_workers: 0         # ~1.6 GB decoded per window; workers would multiply it

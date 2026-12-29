@@ -1,0 +1,48 @@
+# @package _global_
+# Wan-VAE encoding of the raw clean Memory-Maze 15x15 shards into latent WebDataset shards
+# (src/data/preprocess/encode_dataset/generate_encoded_dataset.py).
+#
+# Streams data/maze/raw/train through the frozen VAE (every start_stride-spaced
+# num_views-frame window per episode) and writes shards consumable by
+# data.dataset_maze.StreamingEncodedMazeDataset.
+#
+# Run: NUM_GPUS=8 bash scripts/data/encode_maze.sh
+
+defaults:
+  - /data: maze_pixel_clean  # roots + camera params (num_views overridden below to the encode window)
+  - /model/vae@_global_: finetuned_maze64_clean  # root vae_path; only this VAE decodes the shards
+  - _self_
+
+# ---- Encoding window ------------------------------------------------------- #
+# 401-frame window -> 101 latent frames (Wan-VAE 4x temporal), the 401x64x64 set the latent trainers consume.
+data:
+  num_views: 401
+
+# Spacing between consecutive windows within an episode. 50 -> ~13 windows per 1001-frame episode.
+# 1 = every offset; num_views = no overlap.
+start_stride: 50
+
+# ---- Camera rows ----------------------------------------------------------- #
+write_cameras: false
+
+# ---- Output ---------------------------------------------------------------- #
+# Shards land in <output_dir>/401x64x64/<stage>-scenes. A rank resumes by counting the samples already there
+# and skipping them, so encoding into a populated directory appends to it: delete the directory first, or
+# point somewhere fresh. Both splits share this root: the eval split is the same output_dir with stage=eval
+# "data.roots=[.../maze/raw/eval]".
+output_dir: ${oc.env:PWD}/data/maze/encoded
+stage: train
+scenes_per_shard: 600
+
+# ---- Batching -------------------------------------------------------------- #
+batch_size: 8                 # windows per VAE forward pass (reduce if GPU OOM)
+num_dataloader_workers: 4     # CPU prefetch workers per rank (0 disables prefetch)
+
+# ---- Misc ------------------------------------------------------------------ #
+timezone: Europe/Zurich
+seed: 42
+max_scenes: null              # cap total windows across ranks (e.g. 20 for a smoke test); null = all
+
+hydra:
+  run:
+    dir: outputs/${hydra.job.name}/${now:%Y%m%d}/${now:%H%M%S}

@@ -1,0 +1,8 @@
+# train_memory logger: shared wandb base + memory-run cadences.
+defaults:
+  - wandb
+  - _self_
+
+project: smart               # wandb project of the memory runs
+watch_interval: 1000         # wandb.watch histogram cadence
+save_steps: 500

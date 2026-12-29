@@ -1,0 +1,6 @@
+# Stock Wan2.1 VAE (T2V-1.3B snapshot; the same weights as the 14B release). The starting point of maze/vae.
+kind: wan   # VAE family (src/model/vae/registry.py)
+vae_path: ${oc.env:PWD}/checkpoints/wan/Wan2.1_VAE.pth
+# null = the stock constants in src/model/vae/latent_stats.py.
+latent_mean: null
+latent_std: null

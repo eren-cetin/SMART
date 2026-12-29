@@ -1,0 +1,122 @@
+# @package _global_
+# Maze retrieval eval of the memory-conditioned DiT (src/tasks/eval_maze_generation.py): the eval behind the
+# maze generation table.
+#
+# Prefills the slot memory with an episode's forward leg, then generates the turn + backward legs
+# autoregressively, chunk by chunk (memory draft + confidence read -> DiT), with generated chunks written
+# back into the memory. Same raw-pixel trajectory-reversal episodes and full-clip encode/decode path as
+# eval_memory.py, so the two evals' curves overlay directly (eval_memory keeps the store frozen at the forward
+# leg: it is the pure-recall reference).
+#
+# The model arch and the train/evaluate defaults come from the run's own saved config at
+# ${run_dir}/.hydra/config.yaml; camera params (eye_height / fov) from the frozen memory's run config.
+#
+# Usage:
+#   bash scripts/maze/eval_dit.sh
+#   python -m src.tasks.eval_maze_generation run_dir=outputs/maze/dit num_eval_scenes=4
+defaults:
+  - /metrics: full_eval        # reference (PSNR/SSIM/LPIPS) and distribution (FID/FVD) curves
+  - _self_
+
+hydra:
+  run:
+    dir: ${run_dir}/eval/.hydra_runs/retrieval  # Hydra config snapshot + log (outputs go to eval/step_*/retrieval/)
+  job:
+    chdir: false  # keep cwd at the repo root so data paths / ${oc.env:PWD} resolve
+
+run_dir: ???  # training run dir (required)
+
+# Checkpoint file under ${run_dir}/checkpoints/, or the path of a slim release file (e.g.
+# checkpoints/maze/dit.pt), which carries its own config; run_dir is then only the output folder.
+checkpoint: latest.pt
+
+num_eval_scenes: 8  # episodes to drain from data_root and score
+
+num_views: 801  # pixel frames per episode clip (must be 4k+1; 401 px = 101 latents)
+
+num_denoise_steps: 35  # Euler steps per chunk in the AR rollout (wan_shift inherited from the run)
+
+vae_path: null  # Wan-VAE decoder path for decoded videos (null = inherit the run's)
+
+# Camera mount tilt. null = the memory run's own data.camera_pitch_deg. A memory run config without the key
+# (or one that is not found beside memory_ckpt) must set it here (maze: 5.71; Minecraft: 0.0).
+camera_pitch_deg: null
+
+save_videos: true  # decode and write the generated and memory-draft mp4s per scene
+
+fps: 8  # mp4 frame rate
+
+# Suffix on the eval/step_*/retrieval<out_suffix> output folder, so variants at the same step do not
+# overwrite each other. "" = plain retrieval/. (EMA weights are tagged on the step folder automatically.)
+out_suffix: ''
+
+wandb: false  # also log the videos to a wandb run named ${name}_eval_${arch}
+
+wandb_project: null  # null = the training run's logger.project
+
+seed: null  # null = inherit the run's seed
+
+# Raw-pixel trajectory-reversal episodes (per-episode {fwd,turn,bwd} legs, 64x64 RGB), the same set
+# eval_memory.py scores. Override on the CLI (data_root=...) for a different reversal set.
+#
+# Every clean set carries a per-frame seen_mask, which turns on the metrics.reference.masked_regions
+# breakdown (recall vs hallucination). Legs are 401/21/401: a 101-latent memory. The directory name is the
+# forward-leg length (801 / 1601 also exist); memory size changes with it, so those are separate tables.
+data_root: ${oc.env:PWD}/data/maze/eval/401x64x64
+
+# Context stamp for models trained with ctx_noise: generated window frames carry this noise level as their
+# context timestep (ground-truth prefix frames stay 0). 0.0 presents generated context as clean.
+ctx_stamp: 0.0
+
+# Ablation: replace the DiT's estimated confidence map (the per-cell trust 1 - tau_c in its mask
+# channels) with this constant everywhere; 0.0 = draft worthless, 1.0 = draft exact. null = off.
+trust_override: null
+
+# Hold the memory store at the forward leg for the whole reverse leg, so every draft is pure recall.
+freeze_memory: false
+
+# Keep the DiT context window at ground truth while the frozen store feeds the drafts. Needs freeze_memory.
+ctx_teacher_force: false
+
+# Confidence-gated write-back: `always` = every generated chunk enters the memory store (default);
+# `novel` = only chunks whose draft was untrusted (chunk-mean tau_c > novel_tau), so revisited places
+# keep their forward-leg view. freeze_memory wins over this. Needs the memory's confidence head.
+write_policy: always
+
+novel_tau: 0.35
+
+# `near` places the sink at temporal index s - W - 1 per chunk instead of the trained absolute 0.
+sink_t_mode: absolute
+
+# First episode to score; shards one list across concurrent single-GPU processes (indices, seeds
+# and scene_XXX names stay absolute, so shards are interchangeable with one unsharded run).
+scene_offset: 0
+
+# Also write shard_state.pt (the metric suite's un-reduced state).
+dump_shard_state: false
+
+# Per-scene artifacts (scene_NNN/{metrics.json, *.mp4}) for the first N episodes only; the aggregate
+# metrics.json always covers every scored episode. null = all, i.e. one directory per episode.
+viz_scenes: null
+
+# Give the in-place turn leg as ground truth too (store + DiT context hold forward + turn) and generate only
+# the return leg. false = generate the turn as well.
+generate_after_turn: false
+
+# Divide the camera translations the memory sees by this factor (writes and reads), leaving the DiT's
+# cameras unscaled; e.g. 3.0 maps a 45x45 maze's positions into the 15x15 training range. 1.0 = off.
+mem_translation_scale: 1.0
+
+# Score the return leg alone: drop the 21-frame in-place turn from every metric (latent + reference
+# families, the masked regions and FID/FVD), keeping the decoded mp4s at turn + return. false = score
+# turn + return.
+score_return_only: false
+
+# Memory override: score this DiT against a different memory than it trained with. The path supplies the
+# arch, the conf_alpha / conf_err_floor the trust label is calibrated from and the camera params; the DiT
+# checkpoint's own memory weights are dropped in favour of it. null = the memory recorded in the run's config.
+memory_ckpt: null
+
+# Appended to the step_XXXXXX output folder (out_suffix tags the retrieval dir inside it). A run with a
+# swapped memory must set this, or it writes over the results of the same checkpoint with its own memory.
+step_tag: ''

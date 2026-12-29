@@ -1,0 +1,90 @@
+# @package _global_
+# Score the Minecraft DiT under MilliVid's own protocol (src/tasks/eval_minecraft_generation.py).
+#
+# 256 ground-truth context frames, the rest generated with 50-step DDIM over the cosine-VP schedule, reported
+# in MilliVid's bands from the first generated frame (as src/external/millivid/eval_loopcraft.py measures).
+# The default data group is the 1024-frame split; the paper table uses the 2048-frame evaluation set
+# (scripts/minecraft/eval_dit.sh).
+#
+# The model arch, the noise schedule and the frozen memory checkpoint all come from the run's own saved
+# config at ${run_dir}/.hydra/config.yaml; nothing about the model is specified here.
+#
+# Usage:
+#   bash scripts/minecraft/eval_dit.sh
+#   python -m src.tasks.eval_minecraft_generation run_dir=outputs/minecraft/dit
+#   python -m src.tasks.eval_minecraft_generation run_dir=... checkpoint=latest.ema.pt num_eval_scenes=8
+
+defaults:
+  - /data: loopcraft_pixel_256_test1024
+  - /metrics: full_eval          # reference (PSNR/SSIM/LPIPS) + distribution (FID/FVD) curves
+  - /model/vae@vae: millivid_loopcraft256  # the autoencoder that defines the model's latent space
+  - _self_
+
+checkpoint_paths:
+  resume: null                 # unused here
+
+hydra:
+  run:
+    dir: ${run_dir}/eval/.hydra_runs/millivid_protocol   # snapshot + log; results go to eval/step_*/
+
+run_dir: ???                     # the Minecraft DiT run to score
+# A file under ${run_dir}/checkpoints/ (latest.ema.pt for the EMA weights), or the path of a slim release
+# file (e.g. checkpoints/minecraft/dit.pt), which carries its own config; run_dir is then only the output folder.
+checkpoint: latest.pt
+out_suffix: ""                   # distinguishes variants at the same step
+out_dir: null                    # explicit output folder; null = eval/step_*/millivid_protocol_c*<out_suffix>
+
+# ---- MilliVid's protocol constants. Changing either breaks comparability with their numbers. ----
+first_denoised_frame: 256        # ground-truth context [0, 256); generation [256, 1024)
+num_denoise_steps: 50            # their sampling_steps; the NFE count is part of the comparison
+
+num_eval_scenes: 4               # episodes to score
+
+# Feed the trained null draft (noise, zero trust) instead of the real one: the no-memory ablation.
+ablate_draft: false
+
+# Hold the memory store at the ground-truth prefill [0, first_denoised_frame) for the whole rollout, so
+# generated frames never enter the memory.
+freeze_memory: false
+
+# Confidence-gated write-back: `always` commits every generated chunk to the memory store (default);
+# `novel` commits one only when its own draft was untrusted (chunk-mean trust label above novel_tau), so a
+# place the store already knows keeps its ground-truth view instead of being overwritten by a generated
+# frame. `freeze_memory` wins over this.
+write_policy: always
+novel_tau: 0.35
+
+# Classifier-free guidance on the memory draft: v = v_null + w * (v_draft - v_null), null = the p_stream
+# branch (noise draft, zero trust). 1.0 = plain sampling; above 1 leans on the memory at 2x NFE.
+draft_guidance: 1.0
+# Ablation: replace the estimated per-cell trust (1 - tau_c) fed to the DiT with this constant;
+# 0.0 = draft worthless, 1.0 = draft exact. null = off.
+trust_override: null
+
+save_videos: true
+# Episodes that get per-scene videos. null = every scored episode; the metrics always cover all
+# of them. At 1792 generated frames a scene's four mp4s are ~18 MB.
+viz_scenes: null
+fps: 8
+seed: null                       # null = the run's own seed
+
+# Episode sharding for a multi-GPU sweep: shard `i` of `num_shards` scores the i-th contiguous block of
+# ceil(num_eval_scenes / num_shards) episodes. The union over shards is the first `num_eval_scenes`
+# episodes, and each run also writes `shard_state.pt` (raw per-frame curves + additive Frechet statistics)
+# for `src.tasks.merge_millivid_shards` to reduce into one result. 1/0 is a plain single-GPU run.
+num_shards: 1
+shard_id: 0
+
+# Score MilliVid's officially filtered episodes instead of the first num_eval_scenes of the stream:
+# `episode_keys` is their index.json. `episode_map` ({flat scene id: "<chunk>/<ep>"}) is needed only for
+# a root whose numbering is not chunk*1000 + ep, and `episode_offset` keeps two passes over different
+# roots disjoint. Same keys as eval_minecraft_baselines, so the two score the same episodes.
+episode_keys: null
+episode_map: null
+episode_offset: 0
+
+# Carry the memory incrementally (advance by each committed chunk) instead of rebuilding it from [0, s) at
+# every chunk. Faster, but not bit-identical in closed loop; the paper numbers use the rebuild (false).
+roller: false
+# With `roller: true`: encode the whole episode's addresses once instead of per chunk.
+roller_hoist: true

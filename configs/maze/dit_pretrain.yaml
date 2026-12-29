@@ -1,0 +1,66 @@
+# @package _global_
+# Bidirectional pretraining of the maze DiT backbone (`DiTBidirPRoPE`, trained by
+# src/training/train_dit_pretrain.py): camera-aware (PRoPE) blocks over the whole clip, no memory. The backbone
+# and camera settings come from the shared `model/dit: memory_dit` group. Its EMA weights are the warm start of
+# maze/dit and of baselines/causal_*.
+#
+#   bash scripts/maze/train_dit_pretrain.sh
+#
+# A PRoPE-free DiTBidir checkpoint is not a valid warm start: the RoPE channel split differs.
+
+defaults:
+  - /data: maze_latent_clean
+  - /model/dit: memory_dit  # `@package model` header inside -> DiT backbone at model.*
+  - /evaluate: diffusion_training
+  - /logger: diffusion
+  - /model/vae@evaluate: finetuned_maze64_clean  # evaluate.vae_path; the VAE that encoded the data group's shards
+  - _self_
+
+seed: 42
+
+checkpoint_paths:
+  resume: null                 # Hydra run dir / .pt path / stem to resume from; null = cold start
+
+hydra:
+  run:
+    dir: outputs/maze/dit_pretrain/${now:%Y%m%d}/${now:%H%M%S}
+
+model:
+  arch: bidir_prope   # camera-aware (PRoPE) blocks; `bidir` is the PRoPE-free variant
+  memory_ckpt: null   # this model has no memory to load
+  # Input layout [latent(16) | mask(4) | cond(16)] (Wan2.1-I2V) is derived in the model. The PRoPE keys
+  # (`rerope_last_k_temporal`, `trans_scale`) come from the memory_dit group; arch `bidir` ignores them.
+
+logger:
+  project: smart
+
+train:
+  # Larger batch than the maze DiT: one noise level per clip and no memory forward.
+  batch_size: 8
+  max_steps: 100000   # also the cosine horizon (the trainer uses it for both)
+  lr: 5.0e-4
+  lr_min: 1.0e-6
+  lr_warmup_steps: 400
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 5.0
+  gradient_checkpointing: true
+
+  # ---- EMA of the DiT weights (ema-pytorch; CPU fp32 copy, main process only) ----
+  # checkpoints/latest.ema.pt (a plain model-format state dict) is what the maze DiT is grafted from.
+  ema:
+    enabled: true
+    decay: 0.9995
+    update_every: 1
+    update_after_step: ${train.lr_warmup_steps}
+
+  resume_ramp_steps: 1000
+
+  # ---- flow-matching v-prediction noise schedule ----
+  # No chunk_mixture block: the whole clip is one chunk here.
+  t_sampling:
+    sampling_method: logit_normal   # logit_normal | uniform | mode | cosmap
+    logit_mean: 0.0
+    logit_std: 1.0
+    wan_shift: 1.0
+    eps: 1.0e-3

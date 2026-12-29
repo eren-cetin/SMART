@@ -1,0 +1,16 @@
+# Reference metrics only (Hydra group `metrics`). Fast pass: distribution off means the I3D and
+# Inception backbones are never loaded. Use when comparing reconstructions, not sample realism.
+reference:
+  enable: true
+  psnr: true
+  ssim: true
+  lpips: true
+  lpips_net: alex
+  per_frame: true
+  masked_regions: [seen, unseen, seen_surface, geometry]   # see full_eval.yaml
+
+latent:
+  enable: true
+
+distribution:
+  enable: false

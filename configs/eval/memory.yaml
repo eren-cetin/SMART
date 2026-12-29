@@ -1,0 +1,90 @@
+# @package _global_
+# Memory-only maze retrieval eval (src/tasks/eval_memory.py): the eval behind the memory-only table.
+#
+# Prefills the slot memory with an episode's forward leg, then reads (recalls) the reverse leg's poses purely
+# from that memory: no DiT, no diffusion. Works for pixel (latent_ch=3) and latent (latent_ch=16) runs. The
+# arch, camera params and VAE come from the run's saved config at ${run_dir}/.hydra/config.yaml; this file
+# sets the trajectory-reversal data and the eval defaults.
+#
+# Usage:
+#   bash scripts/maze/eval_memory.sh
+#   python -m src.tasks.eval_memory run_dir=outputs/maze/memory num_eval_scenes=4
+defaults:
+  - /metrics: full_eval          # what to measure; switch with metrics=reference|distribution
+  - _self_
+
+hydra:
+  run:
+    dir: ${run_dir}/eval/.hydra_runs/retrieval  # Hydra config snapshot + log (outputs go to eval/step_*/retrieval/)
+  job:
+    chdir: false  # keep cwd at the repo root so data paths / ${oc.env:PWD} resolve
+
+run_dir: ???  # training run dir (required)
+
+# Checkpoint file under ${run_dir}/checkpoints/, or the path of a slim release file (e.g.
+# checkpoints/maze/memory.pt), which carries its own config; run_dir is then only the output folder.
+checkpoint: latest.pt
+
+num_eval_scenes: 8  # reversal episodes to score (null = all)
+
+# Raw-pixel trajectory-reversal episodes (per-episode {fwd,turn,bwd} legs, 64x64 RGB). Override on
+# the CLI (data_root=...) to point at a different reversal set.
+#
+# Every clean set carries a per-frame seen_mask, which turns on the metrics.reference.masked_regions
+# breakdown (recall vs hallucination). Legs are 401/21/401: a 101-latent memory. The directory name is the
+# forward-leg length (801 / 1601 also exist); memory size changes with it, so those are separate tables.
+# A raw shard dir; overrides eval_roots for pixel runs and gt_data_root for latent ones.
+data_root: ${oc.env:PWD}/data/maze/eval/401x64x64
+
+num_eval: null  # override run cfg data.num_eval (held-out scene count)
+
+# Pooled tokens kept per frame (a prefix; null = all). Only meaningful with pool_token_dropout.
+eval_keep_k: 8
+
+recall_frame_idx: [10, 25, 50, 75]  # fixed past frame(s) to recall: int or list (null = inherit; default 25)
+
+heldout_frac: null  # fraction of latent frames held out per scene; null = the run's value
+
+heldout_block: null  # reserved run length in latent frames (null = inherit; 1)
+
+heldout_seed: null  # reserved-set seed, + scene index (null = inherit; 0)
+
+vae_path: null  # Wan-VAE decoder path for decoded-pixel videos (null = inherit)
+
+# Latent runs only. Pixel metrics score against the raw frames, and the pre-encoded latent shards carry
+# none, so a latent run's eval set is read from these raw shards and encoded here. Pixel runs
+# (latent_ch=3) already read raw frames and ignore both keys.
+gt_data_root: ${oc.env:PWD}/data/maze/raw/eval  # raw shards the encode ran over
+
+# Pixel frames per eval clip; 4k+1, matching the run's encode window (401 px = 101 latents).
+gt_num_views: 401
+
+# Camera mount tilt. null = the run's own data.camera_pitch_deg. A run config without the key must set it
+# here (maze: 5.71; Minecraft: 0.0).
+camera_pitch_deg: null
+
+save_videos: true  # write decoded + state-heatmap mp4s
+
+viz_scenes: null  # cap videos to the first N scenes (null = all); metrics always cover every scene
+
+fps: 8  # mp4 frame rate
+
+wandb: false  # also log metrics + videos to a wandb run named ${name}_eval
+
+seed: null  # null = inherit the run's seed
+
+# Suffix on the eval/step_*/retrieval<out_suffix> output folder, so variants at the same step
+# (e.g. different reversal lengths) do not overwrite each other.
+out_suffix: ''
+
+# Explicit output folder; null keeps the eval/step_*/retrieval<out_suffix> layout above.
+out_dir: null
+
+height: null  # frame size override for pixel sets whose run config carries none
+
+width: null
+
+# Override model.cam_trans_scale for this eval only (null = the run's own value). The model divides the c2w
+# translation by it, so a lower value scales up the poses the address and the GTA warps see; use it when the
+# eval set's pose scale differs from the training data's.
+cam_trans_scale: null

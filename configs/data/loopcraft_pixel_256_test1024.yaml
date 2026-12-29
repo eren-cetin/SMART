@@ -1,0 +1,18 @@
+# LoopCraft's test split at its native 256x256, whole 1024-frame episodes (Hydra group `data`).
+#
+# The raw source for MilliVid's evaluation protocol. `data/loopcraft/test/1024x256x256` holds the shards
+# plus MilliVid's official filtered index.json (1000 keys, every entry 1024 frames), the episode list the
+# released checkpoints were scored on.
+#
+# There is no MilliVid-encoded copy of this split: `eval_minecraft_generation` encodes on the fly through the
+# same autoencoder.
+defaults:
+  - loopcraft_pixel_256
+  - _self_
+
+roots: ["${oc.env:PWD}/data/loopcraft/test/1024x256x256"]
+eval_roots: ["${oc.env:PWD}/data/loopcraft/test/1024x256x256"]
+num_views: 1024        # the whole episode: 256 context + 768 generated is MilliVid's protocol
+shuffle_shards: false  # deterministic episode order
+shuffle_buffer: 0
+num_workers: 0         # one 1024-frame 256px window is ~800 MB decoded; workers would multiply it

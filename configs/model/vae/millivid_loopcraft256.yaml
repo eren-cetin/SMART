@@ -1,0 +1,14 @@
+# MilliVid's released image autoencoder (autoencoder_3zg3ovzdhnun_128000, trained on LoopCraft at 256x256).
+# A per-frame transformer, not a video VAE: 256x256 RGB -> 16x16 tokens x 32 tanh-bounded channels with no
+# temporal fold, so latent frame j is pixel frame j (temporal_stride 1 in the shard metadata); the Wan members
+# fold 4 frames into one latent. Its latent space differs from every Wan member's: pair it only with shards
+# encoded by this file.
+kind: millivid
+vae_path: ${oc.env:PWD}/checkpoints/millivid/autoencoder_3zg3ovzdhnun_128000.ckpt
+frame_stride: 1        # pixel frames per latent frame; 1 = every frame. 4 would mimic the Wan rate.
+
+# Per-channel whitening applied on encode and inverted on decode (part of the dataset contract, as
+# for the Wan members). null = identity: raw tanh latents, |z| < 1. Shards written with and without
+# whitening are different datasets.
+latent_mean: null
+latent_std: null

@@ -1,0 +1,11 @@
+# Wan-VAE finetuned for 40k steps from the stock weights on the clean 64x64 Memory Maze (maze/vae).
+# Its latent space differs from the stock VAE's: pair it only with shards encoded by this file.
+kind: wan   # VAE family (src/model/vae/registry.py)
+vae_path: ${oc.env:PWD}/checkpoints/maze/vae.pt
+
+# Measured on this checkpoint over 1024 401-frame windows of the clean Memory Maze with
+# src/model/vae/measure_latent_stats.py.
+latent_mean: [-0.0115, 0.1137, 0.0714, -0.0354, 0.0099, 0.0056, 0.1210, -0.0833,
+              0.0528, 0.0520, 0.1161, -0.1393, -0.0517, 0.0431, 0.0232, -0.0096]
+latent_std: [0.8517, 0.7874, 0.8968, 1.0587, 0.7103, 0.8047, 0.9304, 0.8425,
+             0.9530, 0.8239, 0.8476, 0.8134, 0.8267, 0.7158, 0.8728, 0.8516]

@@ -1,0 +1,24 @@
+[submodule "src/external/wan"]
+	path = src/external/wan
+	url = https://github.com/eren-cetin/Wan2.1.git
+	branch = smart
+[submodule "src/external/lyra"]
+	path = src/external/lyra
+	url = https://github.com/eren-cetin/lyra.git
+	branch = smart
+[submodule "src/external/MemoryMazeDataGen"]
+	path = src/external/MemoryMazeDataGen
+	url = https://github.com/eren-cetin/MemoryMaze-DataGen.git
+	branch = smart
+[submodule "src/external/MinecraftDataGen"]
+	path = src/external/MinecraftDataGen
+	url = https://github.com/eren-cetin/Minecraft-DataGen.git
+	branch = smart
+[submodule "src/external/dfot"]
+	path = src/external/dfot
+	url = https://github.com/eren-cetin/diffusion-forcing-transformer.git
+	branch = smart
+[submodule "src/external/millivid"]
+	path = src/external/millivid
+	url = https://github.com/eren-cetin/millivid.git
+	branch = smart
